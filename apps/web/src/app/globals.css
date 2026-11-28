@@ -6431,6 +6431,23 @@ a.pv-back:hover {
 .ck .campo input:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,.18)}
 .ck .paso.confirmado .campo input{border-color:rgba(37,211,102,.5);box-shadow:0 0 0 3px rgba(37,211,102,.12)}
 
+.ck .qpick{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0 2px}
+.ck .qpick-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;padding:7px 11px;
+  border-radius:var(--r-pill,999px);font:800 12px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums;
+  color:#c9d0e8;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.14);cursor:pointer;
+  transition:border-color var(--t-fast),color var(--t-fast),background var(--t-fast)}
+.ck .qpick-btn:hover{color:#fff;border-color:rgba(34,211,238,.45)}
+.ck .qpick-btn.activo{color:#04121a;background:linear-gradient(160deg,#a5f3fc,#22d3ee);border-color:transparent}
+
+.ck .aviso .confirmar{margin-top:10px}
+.ck .aviso .confirmar .btn-confirmar{display:inline-flex;align-items:center;gap:7px;width:auto;
+  padding:9px 16px;border-radius:11px;font:800 11.5px/1 Outfit,sans-serif;cursor:pointer;
+  border:1px solid rgba(245,200,76,.4);color:#f0dcae;background:rgba(245,200,76,.08);
+  transition:border-color var(--t-fast),color var(--t-fast),background var(--t-fast)}
+.ck .aviso .confirmar .btn-confirmar.activo{color:#04150b;background:linear-gradient(160deg,#86efac,#22c55e 60%,#16a34a);
+  border-color:transparent;box-shadow:0 0 14px rgba(37,211,102,.4)}
+.ck .aviso small{display:block;margin-top:9px;font-size:9.5px;color:#d8c48c;line-height:1.5}
+
 .ck .eres{margin-top:13px;text-align:center}
 .ck .eres p{margin:0;font-size:11px;color:#9aa2c4}
 .ck .eres b{display:block;margin:4px 0 12px;font-size:18px;font-weight:900;letter-spacing:-.01em;

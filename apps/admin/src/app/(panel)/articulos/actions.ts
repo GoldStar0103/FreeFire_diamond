@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { DrizzleItemCatalogAdminStore } from '@levelup/db';
 import { getDb } from '../../../lib/db';
 import { requireSession } from '../../../lib/session';
@@ -49,7 +50,15 @@ export async function setItemMinQuantity(formData: FormData): Promise<void> {
   const minQuantity = Math.trunc(Number(formData.get('minQuantity') ?? ''));
   if (!Number.isFinite(minQuantity) || minQuantity < 1) return;
 
-  await new DrizzleItemCatalogAdminStore(getDb()).setItemMinQuantity(sku, minQuantity, session.adminUserId);
+  const result = await new DrizzleItemCatalogAdminStore(getDb()).setItemMinQuantity(
+    sku,
+    minQuantity,
+    session.adminUserId,
+  );
 
   revalidatePath('/articulos');
+
+  if (!result.ok && result.reason === 'EXCEEDS_MAX_QUANTITY') {
+    redirect(`/articulos?motivo=min_excede_max&sku=${encodeURIComponent(sku)}&max=${result.maxQuantity}`);
+  }
 }

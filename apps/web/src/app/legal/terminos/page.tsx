@@ -73,6 +73,27 @@ export default function TermsPage() {
         registrado y lo resolvemos manualmente; nunca se pierde.
       </p>
 
+      <h2>Artículos RocketPass (Pases, Cajas, Membresías)</h2>
+      <p>
+        Los artículos como Pases Booyah, Cajas Evo o membresías se entregan directamente en el
+        buzón de tu cuenta dentro del juego — no son una recarga de diamantes.
+      </p>
+      <p>
+        <strong>Tu buzón debe estar vacío.</strong> Si está lleno al momento de procesar tu
+        pedido, el artículo no se puede entregar.
+      </p>
+      <p>
+        <strong>Cada artículo tiene un nivel mínimo de cuenta exigido por el juego</strong>, que
+        varía según el artículo. El proveedor (RocketPass) solo confirma ese requisito al momento
+        de procesar el pedido — no podemos verificarlo por adelantado ni garantizar que tu cuenta
+        lo cumple.
+      </p>
+      <p>
+        Si tu cuenta no alcanza el nivel requerido o tu buzón está lleno, el proveedor rechaza el
+        pedido automáticamente. En ambos casos tu pago se reembolsa, ya que el artículo nunca
+        llega a entregarse.
+      </p>
+
       <h2>Devoluciones</h2>
       <p>
         Por tratarse de un producto digital que se acredita de forma inmediata e irreversible

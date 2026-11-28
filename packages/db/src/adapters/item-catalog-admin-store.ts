@@ -103,11 +103,34 @@ export class DrizzleItemCatalogAdminStore {
       .where(eq(itemCatalog.sku, sku));
   }
 
-  /** LevelUp's own minimum order quantity — see schema's own doc comment. 1 means no minimum. */
-  async setItemMinQuantity(sku: string, minQuantity: number, _adminUserId: string): Promise<void> {
+  /**
+   * LevelUp's own minimum order quantity — see schema's own doc comment. 1
+   * means no minimum. Refuses to set a minimum above RocketPass's own
+   * vendor-reported `maxQuantity` for this item, which the admin table
+   * doesn't otherwise warn about before typing a number — a blind "set
+   * minimum to 50" on an item RocketPass actually caps at, say, 10 would
+   * silently make it impossible to buy at all (every quantity reads as
+   * either below the minimum or above the maximum). Checked against this
+   * row's current value, not whatever the form's hidden field might claim.
+   */
+  async setItemMinQuantity(
+    sku: string,
+    minQuantity: number,
+    _adminUserId: string,
+  ): Promise<{ ok: true } | { ok: false; reason: 'NOT_FOUND' | 'EXCEEDS_MAX_QUANTITY'; maxQuantity?: number }> {
+    const [row] = await this.db
+      .select({ maxQuantity: itemCatalog.maxQuantity })
+      .from(itemCatalog)
+      .where(eq(itemCatalog.sku, sku));
+    if (!row) return { ok: false, reason: 'NOT_FOUND' };
+    if (minQuantity > row.maxQuantity) {
+      return { ok: false, reason: 'EXCEEDS_MAX_QUANTITY', maxQuantity: row.maxQuantity };
+    }
+
     await this.db
       .update(itemCatalog)
       .set({ minQuantity, updatedAt: new Date() })
       .where(eq(itemCatalog.sku, sku));
+    return { ok: true };
   }
 }

@@ -114,4 +114,20 @@ describe.skipIf(!PG_AVAILABLE)('DrizzleItemCatalogAdminStore', () => {
     const [item] = await store().listItemsForAdmin();
     expect(item?.priceMxnCents).toBe(2100);
   });
+
+  it('setItemMinQuantity sets the admin-typed minimum when it fits under maxQuantity', async () => {
+    await seedCrate();
+    const result = await store().setItemMinQuantity('crate', 5, 'admin-1');
+    expect(result).toEqual({ ok: true });
+    const [item] = await store().listItemsForAdmin();
+    expect(item?.minQuantity).toBe(5);
+  });
+
+  it('setItemMinQuantity refuses a minimum above RocketPass\'s own maxQuantity, leaving it unchanged', async () => {
+    await seedCrate(); // maxQuantity: 10
+    const result = await store().setItemMinQuantity('crate', 20, 'admin-1');
+    expect(result).toEqual({ ok: false, reason: 'EXCEEDS_MAX_QUANTITY', maxQuantity: 10 });
+    const [item] = await store().listItemsForAdmin();
+    expect(item?.minQuantity).toBe(1);
+  });
 });

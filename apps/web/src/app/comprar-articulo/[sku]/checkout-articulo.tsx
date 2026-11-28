@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   confirmItemStripeCardPayment,
@@ -99,6 +99,11 @@ export function CheckoutArticulo({
   // temporarily out of range) is accepted and read live by `canContinue`/the
   // stock check below, so feedback is still immediate, just not a trap.
   const [quantityInput, setQuantityInput] = useState(String(minQuantity));
+  // Jose's own ask (2026-11-27 spec, item 7): these items land straight in
+  // the player's in-game mailbox — a full mailbox means the order can't be
+  // delivered and the money is lost. Payment stays blocked until the
+  // customer explicitly confirms their mailbox is empty.
+  const [mailboxConfirmed, setMailboxConfirmed] = useState(false);
   const router = useRouter();
 
   // `price`/`priceMxn` are the item's per-unit price — real everywhere a
@@ -229,9 +234,22 @@ export function CheckoutArticulo({
   // details, not after — confirmed needed per Jose's own report of this case.
   const stockAvailable = kind === 'gift' && region ? (stockByRegion[region] ?? 0) : null;
   const insufficientStock = stockAvailable !== null && quantity > stockAvailable;
+  // Jose's own ask (2026-11-27 spec, item 5): a row of tap targets in steps
+  // of 10 starting at the item's minimum, so a customer buying Evo
+  // Tokens/Boxes doesn't have to type a number by hand. Only worth showing
+  // when there's real range to pick from — a pass/membership with
+  // maxQuantity close to minQuantity (often 1) just keeps the plain input.
+  const quickPicks = useMemo(() => {
+    const cap = stockAvailable !== null ? Math.min(maxQuantity, stockAvailable) : maxQuantity;
+    if (cap - minQuantity < 10) return [];
+    const picks: number[] = [];
+    for (let v = minQuantity; v <= cap && picks.length < 6; v += 10) picks.push(v);
+    return picks;
+  }, [minQuantity, maxQuantity, stockAvailable]);
   const belowMinimum = quantity < minQuantity;
   const aboveMaximum = quantity > maxQuantity;
-  const canContinue = found && regionValid && !belowMinimum && !aboveMaximum && !insufficientStock;
+  const canContinue =
+    found && regionValid && !belowMinimum && !aboveMaximum && !insufficientStock && mailboxConfirmed;
 
   const confirmStep = () => {
     setStep('confirmacion');
@@ -405,6 +423,24 @@ export function CheckoutArticulo({
             </label>
           )}
 
+          {found && quickPicks.length > 1 && (
+            <div className="qpick" role="group" aria-label="Cantidades rápidas">
+              {quickPicks.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={`qpick-btn${quantity === v ? ' activo' : ''}`}
+                  onClick={() => {
+                    setQuantity(v);
+                    setQuantityInput(String(v));
+                  }}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          )}
+
           {found && belowMinimum && (
             <div className="alert warn">La compra mínima de este artículo es {minQuantity} unidades.</div>
           )}
@@ -423,6 +459,35 @@ export function CheckoutArticulo({
             <p className="hint" style={{ marginTop: -4 }}>
               Total: {totalLabel}
             </p>
+          )}
+
+          {found && (
+            <div className="aviso" style={{ marginTop: 12 }}>
+              <p style={{ margin: '0 0 9px' }}>
+                Este envío llegará directamente a tu buzón dentro del juego, si está lleno no se podrá
+                entregar tu pedido y perderás tu dinero.
+              </p>
+              <p style={{ margin: '0 0 2px', fontWeight: 800 }}>¿Confirmas que tienes tu correo vacío?</p>
+              <div className="confirmar">
+                <button
+                  type="button"
+                  className={`btn-confirmar${mailboxConfirmed ? ' activo' : ''}`}
+                  onClick={() => setMailboxConfirmed((v) => !v)}
+                >
+                  {mailboxConfirmed ? '✓ Confirmado' : 'Sí, confirmo'}
+                </button>
+              </div>
+              <small>Para poder enviar estos ítems tu cuenta necesita ser al menos nvl 15.</small>
+              <p style={{ margin: '9px 0 0', fontSize: 10.5, color: '#d8c48c', lineHeight: 1.5 }}>
+                El nivel exacto exigido puede variar según el artículo, y RocketPass solo lo confirma al
+                procesar el pedido. Si tu cuenta no lo alcanza o tu buzón está lleno, el pedido se
+                rechaza y tu pago se reembolsa — ver{' '}
+                <a href="/legal/terminos" target="_blank" rel="noreferrer">
+                  Términos y Condiciones
+                </a>
+                .
+              </p>
+            </div>
           )}
 
           {found && (

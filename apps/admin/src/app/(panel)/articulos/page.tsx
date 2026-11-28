@@ -14,8 +14,13 @@ function stockLabel(stockByRegion: Record<string, number>): string {
   return entries.map(([region, qty]) => `${region}: ${qty}`).join(' · ');
 }
 
-export default async function ArticulosAdminPage() {
+export default async function ArticulosAdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ motivo?: string; sku?: string; max?: string }>;
+}) {
   await requireSession();
+  const { motivo, sku: motivoSku, max: motivoMax } = await searchParams;
 
   const db = getDb();
   const [items, arsRate] = await Promise.all([
@@ -31,6 +36,14 @@ export default async function ArticulosAdminPage() {
         proveedor × tipo de cambio de <a href="/ajustes">Ajustes</a>, ahora mismo {arsRate} MXN por
         ARS) — tú escribes el precio al cliente de cada artículo, igual que en Combos.
       </p>
+
+      {motivo === 'min_excede_max' && (
+        <div className="alert bad">
+          No se guardó: la compra mínima de <b>{motivoSku}</b> no puede ser mayor que su compra
+          máxima actual (<b>{motivoMax}</b>, reportada por RocketPass). Revisa la columna "Compra
+          máxima" antes de intentar de nuevo.
+        </div>
+      )}
 
       {items.length === 0 && (
         <div className="alert warn">
@@ -50,6 +63,7 @@ export default async function ArticulosAdminPage() {
               <th className="num">Precio al cliente</th>
               <th className="num">Ganancia</th>
               <th className="num">Compra mínima</th>
+              <th className="num">Compra máxima</th>
               <th>Stock</th>
               <th>Disponible en RocketPass</th>
               <th>Estado</th>
@@ -127,6 +141,9 @@ export default async function ArticulosAdminPage() {
                         Guardar
                       </button>
                     </form>
+                  </td>
+                  <td className="num" style={{ color: 'var(--muted)' }}>
+                    {item.maxQuantity}
                   </td>
                   <td>{stockLabel(item.stockByRegion)}</td>
                   <td>
