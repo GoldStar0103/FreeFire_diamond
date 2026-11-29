@@ -5,7 +5,6 @@ import {
   countCompletedOrdersToday,
   countUniqueCustomers,
   getPublicTop50,
-  listOpenGiveaways,
   listStorefront,
   listTestimonials,
 } from '@levelup/db';
@@ -107,14 +106,13 @@ function assignFlyerSlots(campaigns: Campaign[], featuredKey: string | null): Ca
 }
 
 export default async function HomePage() {
-  const [campaigns, delivered, customers, today, top50, testimonials, openGiveaways] = await Promise.all([
+  const [campaigns, delivered, customers, today, top50, testimonials] = await Promise.all([
     listStorefront(getDb()),
     countCompletedOrders(getDb()),
     countUniqueCustomers(getDb()),
     countCompletedOrdersToday(getDb()),
     getPublicTop50(getDb()),
     listTestimonials(getDb()),
-    listOpenGiveaways(getDb()),
   ]);
 
   const rated = testimonials.filter((t) => t.rating);
@@ -153,14 +151,7 @@ export default async function HomePage() {
     <main className="page hm">
       <SiteHeader fadeOnScroll showSocial />
       <WaFab />
-      <GiveawayFabPopup
-        giveaways={openGiveaways.map((g) => ({
-          id: g.id,
-          title: g.title,
-          prizeDescription: g.prizeDescription,
-          closesAt: g.closesAt.toISOString(),
-        }))}
-      />
+      <GiveawayFabPopup />
 
       <div className="hm-layout">
         <div className="hm-col-main">

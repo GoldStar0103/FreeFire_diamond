@@ -3004,67 +3004,85 @@ body > .wa-overlay,
   .wa-overlay, .wa-sheet, .wa-bubble, .wa-shapes i, .btn-wa::after { animation: none !important; }
 }
 
-/* ── Giveaway preview popup (2026-11-21) ──────────────────────────────────
-   Opened by the same floating bubble as the WhatsApp popup, but a separate
-   modal/event — Jose: the bubble now previews open sorteos, the home page's
-   automatic WhatsApp-channel popup is untouched. Shares `.wa-overlay`'s fixed
-   positioning behavior (same body>* exclusion below) and reuses the neutral
-   `.wa-close` button, but its own accent (gold/purple) instead of WhatsApp
-   green so it doesn't read as a WhatsApp feature. */
-.gw-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 250;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(4, 3, 10, 0.62);
-  backdrop-filter: blur(10px) saturate(1.1);
-  animation: wa-ov-in 0.3s ease-out both;
-}
-.gw-sheet {
-  position: relative;
-  width: 100%;
-  max-width: 380px;
-  max-height: 86vh;
-  overflow-y: auto;
-  border-radius: 20px;
-  padding: 22px 18px 18px;
-  border: 1.5px solid rgba(250, 204, 21, 0.4);
-  background: linear-gradient(165deg, rgba(139, 92, 246, 0.18), rgba(11, 10, 20, 0.98) 55%);
-  box-shadow: 0 34px 70px -30px rgba(0, 0, 0, 0.95);
-  animation: wa-sheet-in 0.5s cubic-bezier(0.2, 1.25, 0.35, 1) both;
-}
-.gw-head { text-align: center; padding: 0 20px; }
-.gw-ic {
-  width: 44px;
-  height: 44px;
-  margin: 0 auto 10px;
-  border-radius: 13px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(150deg, rgba(250, 204, 21, 0.3), rgba(139, 92, 246, 0.25));
-  border: 1px solid rgba(250, 204, 21, 0.4);
-}
-.gw-ic .icon { width: 21px; height: 21px; color: #ffe6a8; }
-.gw-head b { display: block; font-size: 17px; font-weight: 900; letter-spacing: -0.01em; }
-.gw-head p { margin: 7px 0 0; font-size: 12px; line-height: 1.5; color: #a7b0c8; }
-.gw-list { display: grid; gap: 8px; margin-top: 16px; }
-.gw-item {
-  display: block;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-.gw-item-title { display: block; font-size: 12.5px; font-weight: 800; color: var(--text); }
-.gw-item-prize { display: block; margin-top: 3px; font-size: 11px; color: var(--accent-2); }
-.gw-item-time { display: block; margin-top: 3px; font-size: 10px; color: #9aa2c4; }
-.gw-actions { margin-top: 16px; }
-@media (prefers-reduced-motion: reduce) {
-  .gw-overlay, .gw-sheet { animation: none !important; }
-}
+/* ── Sorteos popup (Jose popup-sorteos.html) ──────────────────────────────
+   Opened by the homepage Golden Ticket bubble (`wa-fab.tsx`). Replaces the
+   earlier giveaway-list sheet. Vector-only — no raster assets. Portaled as
+   `body > .lvl-rf` (same exclusion rule as `.wa-overlay` / `.wa-fab`). */
+.lvl-rf{--g1:#fff3b0;--g2:#ffd54a;--g3:#f5a623;--b1:#bff4ff;--b2:#46c8ff;--b3:#1d6bff;
+  position:fixed;inset:0;z-index:250;display:flex;align-items:center;justify-content:center;padding:18px;font-family:inherit;color:#fff;
+  visibility:hidden;opacity:0;transition:opacity .3s,visibility .3s}
+.lvl-rf *{box-sizing:border-box}
+.lvl-rf svg{display:block}
+.lvl-rf.is-open{visibility:visible;opacity:1}
+.lvl-rf__defs{position:absolute;width:0;height:0;overflow:hidden}
+.lvl-rf__backdrop{position:absolute;inset:0;background:rgba(4,5,14,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+
+.lvl-rf__box{position:relative;width:min(330px,88vw);aspect-ratio:1/1;border-radius:24px;padding:2px;
+  background:linear-gradient(165deg,#ffe27a,rgba(255,213,74,.2) 28%,rgba(70,200,255,.25) 60%,#46c8ff 100%);
+  box-shadow:0 0 40px rgba(255,200,60,.25),0 0 60px rgba(70,200,255,.2),0 30px 60px rgba(0,0,0,.6);
+  transform:translateY(30px) scale(.88);transition:transform .5s cubic-bezier(.2,1.45,.4,1)}
+.lvl-rf.is-open .lvl-rf__box{transform:none}
+.lvl-rf__in{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;isolation:isolate;border-radius:22px;padding:0 16px 16px;text-align:center;
+  background:radial-gradient(110% 60% at 50% 0%,#1d2f66 0%,#121233 45%,#0a0a18 100%)}
+
+.lvl-rf__stage{position:relative;flex:1;min-height:0}
+.lvl-rf__scene{position:absolute;left:50%;top:0;width:380px;height:262px;transform:translateX(-50%) scale(var(--k,.6));transform-origin:center top}
+.lvl-rf__rays{position:absolute;left:50%;top:128px;width:560px;height:560px;translate:-50% -50%;
+  background:repeating-conic-gradient(from 0deg,rgba(255,220,120,.15) 0 6deg,transparent 6deg 18deg);
+  -webkit-mask:radial-gradient(circle,#000 6%,transparent 46%);mask:radial-gradient(circle,#000 6%,transparent 46%);animation:lvlRfSpin 24s linear infinite}
+.lvl-rf__halo{position:absolute;left:50%;top:128px;width:260px;height:260px;translate:-50% -50%;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(255,205,80,.5),rgba(70,200,255,.18) 60%,transparent);filter:blur(4px);animation:lvlRfPulse 2.6s ease-in-out infinite}
+.lvl-rf__orbit{position:absolute;left:50%;top:128px;width:230px;height:230px;translate:-50% -50%;color:rgba(255,213,74,.55);animation:lvlRfSpin 14s linear infinite reverse}
+
+.lvl-rf__ticket{position:absolute;z-index:3;left:50%;top:128px;width:232px;translate:-50% -50%;rotate:-8deg;animation:lvlRfFloat 3.4s ease-in-out infinite;
+  filter:drop-shadow(0 0 20px rgba(255,200,60,.6)) drop-shadow(0 16px 18px rgba(0,0,0,.55))}
+.lvl-rf__ticket svg{width:100%;height:auto}
+.lvl-rf__shine{position:absolute;inset:0;overflow:hidden;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 250 120'%3E%3Cpath d='M14 0h222a14 14 0 0 0 14 14v30a16 16 0 0 0 0 32v30a14 14 0 0 0-14 14H14A14 14 0 0 0 0 106V76a16 16 0 0 0 0-32V14A14 14 0 0 0 14 0z'/%3E%3C/svg%3E") center/100% 100%;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 250 120'%3E%3Cpath d='M14 0h222a14 14 0 0 0 14 14v30a16 16 0 0 0 0 32v30a14 14 0 0 0-14 14H14A14 14 0 0 0 0 106V76a16 16 0 0 0 0-32V14A14 14 0 0 0 14 0z'/%3E%3C/svg%3E") center/100% 100%}
+.lvl-rf__shine::after{content:"";position:absolute;top:-20%;bottom:-20%;width:36%;left:-50%;transform:skewX(-22deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.8),transparent);animation:lvlRfShine 3s ease-in-out infinite}
+
+.lvl-rf__gem{position:absolute;z-index:var(--z,2);left:var(--l);top:var(--t);width:var(--w);rotate:var(--r,0deg);
+  filter:drop-shadow(0 0 12px rgba(70,200,255,.75)) drop-shadow(0 8px 8px rgba(0,0,0,.45));animation:lvlRfGem 3s ease-in-out infinite;animation-delay:var(--d,0s)}
+.lvl-rf__gem svg{width:100%;height:auto;aspect-ratio:100/86}
+.lvl-rf.is-open .lvl-rf__gem{animation:lvlRfPop .6s cubic-bezier(.2,1.6,.4,1) backwards,lvlRfGem 3s ease-in-out infinite;animation-delay:calc(var(--d,0s) + .15s),var(--d,0s)}
+
+.lvl-rf__spark{position:absolute;z-index:4;width:var(--s,12px);height:var(--s,12px);left:var(--l);top:var(--t);background:#fff;
+  clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);filter:drop-shadow(0 0 6px #9fe8ff);animation:lvlRfTwinkle 2.2s ease-in-out infinite;animation-delay:var(--d,0s)}
+
+.lvl-rf__close{position:absolute;z-index:6;top:10px;right:10px;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;cursor:pointer;
+  color:#eaf6ff;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);transition:.2s}
+.lvl-rf__close:hover{background:rgba(255,255,255,.12)}
+
+.lvl-rf__title{position:relative;margin:0;line-height:.95;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:-.01em}
+.lvl-rf__title span{display:block;font-size:14px;letter-spacing:.06em;color:#fff;text-shadow:0 0 14px rgba(70,200,255,.6)}
+.lvl-rf__title strong{display:block;font-size:clamp(22px,7.4vw,27px);white-space:nowrap;
+  background:linear-gradient(180deg,#fffbe0 0%,#ffe27a 35%,#ffc12e 65%,#f08a12 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 0 #7a3f00) drop-shadow(0 0 14px rgba(255,190,40,.55))}
+.lvl-rf__sub{margin:6px auto 12px;max-width:270px;font-size:11.5px;line-height:1.45;color:#c9d2ec}
+.lvl-rf__sub b{color:#fff}
+.lvl-rf__sub em{font-style:normal;font-weight:800;color:var(--g2)}
+
+.lvl-rf__cta{position:relative;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:44px;border:0;cursor:pointer;text-decoration:none;
+  font:inherit;font-size:13px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:#2a1600;
+  background:linear-gradient(180deg,#fff2a8 0%,#ffd54a 45%,#f5a623 100%);
+  clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);animation:lvlRfCta 2.4s ease-in-out infinite}
+.lvl-rf__cta::before{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;transform:skewX(-20deg);
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.85),transparent);animation:lvlRfShine2 2.8s ease-in-out infinite}
+.lvl-rf__cta svg{transition:transform .25s}
+.lvl-rf__cta:hover svg{transform:translateX(4px)}
+
+@keyframes lvlRfSpin{to{rotate:360deg}}
+@keyframes lvlRfPulse{0%,100%{opacity:.75;scale:1}50%{opacity:1;scale:1.1}}
+@keyframes lvlRfFloat{0%,100%{translate:-50% -50%}50%{translate:-50% calc(-50% - 8px)}}
+@keyframes lvlRfGem{0%,100%{translate:0 0}50%{translate:0 -7px}}
+@keyframes lvlRfPop{0%{opacity:0;scale:.2}100%{opacity:1;scale:1}}
+@keyframes lvlRfShine{0%,50%{left:-50%}100%{left:130%}}
+@keyframes lvlRfShine2{0%,55%{left:-60%}100%{left:130%}}
+@keyframes lvlRfTwinkle{0%,100%{opacity:0;scale:.3;rotate:0deg}50%{opacity:1;scale:1.2;rotate:45deg}}
+@keyframes lvlRfCta{0%,100%{filter:drop-shadow(0 0 12px rgba(255,190,40,.5))}50%{filter:drop-shadow(0 0 22px rgba(255,190,40,.95))}}
+@media (prefers-reduced-motion:reduce){.lvl-rf *,.lvl-rf *::before,.lvl-rf *::after{animation:none!important;transition:none!important}}
 
 /* ── footer (approved redesign `.foot` + `.revstamp`) ──────────────────── */
 
@@ -6084,7 +6102,7 @@ body::before {
 /* Keep fixed chrome (back pill, bottom nav, WA modal) out of this —
    `position: relative` here would override their `position: fixed` and let
    them scroll away / sit in document flow (WA popup landed above the footer). */
-body > *:not(.appbg):not(.mc-bg):not(.pv-back):not(.bottom-nav):not(.wa-overlay):not(.wa-fab):not(.gw-overlay) { position: relative; z-index: 1; }
+body > *:not(.appbg):not(.mc-bg):not(.pv-back):not(.bottom-nav):not(.wa-overlay):not(.wa-fab):not(.lvl-rf) { position: relative; z-index: 1; }
 a.pv-back {
   position: fixed;
   /* Sit above page kickers (e.g. ranking Temporada) instead of covering them. */
