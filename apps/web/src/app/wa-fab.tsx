@@ -5,15 +5,18 @@ import { createPortal } from 'react-dom';
 import { openGiveawayPopup } from './giveaway-fab-popup';
 
 /**
- * Ticket silhouette (objectBoundingBox): 6 equal small semicircle bites
- * (4 corners + L/R mid-edge) — mid punches match corner crop depth.
+ * Ticket silhouette (objectBoundingBox 0–1):
+ * - 4 concave corner bites (quarter-ellipses)
+ * - L/R mid-edge semicircle punch-outs
+ * Matches the annotated design reference.
  */
 const TICKET_CLIP =
-  'M 0.06 0 L 0.94 0 A 0.06 0.13 0 0 0 1 0.13 L 1 0.37 A 0.06 0.13 0 0 0 1 0.63 L 1 0.87 A 0.06 0.13 0 0 0 0.94 1 L 0.06 1 A 0.06 0.13 0 0 0 0 0.87 L 0 0.63 A 0.06 0.13 0 0 0 0 0.37 L 0 0.13 A 0.06 0.13 0 0 0 0.06 0 Z';
+  'M 0.06 0 L 0.94 0 A 0.06 0.14 0 0 1 1 0.14 L 1 0.32 A 0.1 0.18 0 0 0 1 0.68 L 1 0.86 A 0.06 0.14 0 0 1 0.94 1 L 0.06 1 A 0.06 0.14 0 0 1 0 0.86 L 0 0.68 A 0.1 0.18 0 0 0 0 0.32 L 0 0.14 A 0.06 0.14 0 0 1 0.06 0 Z';
 
 /**
  * Homepage floating button — opens the sorteos popup.
- * Face is the Golden Ticket emblem: 12-ray sunburst + 3 sequential rings.
+ * Face is the full Golden Ticket emblem from Design files/Golden Ticket.zip,
+ * with ticket silhouette matching the design's corner + side cutouts.
  */
 export function WaFab() {
   const [mounted, setMounted] = useState(false);
@@ -41,10 +44,9 @@ export function WaFab() {
             </defs>
           </svg>
 
+          <span className="gt-outer-ring" />
+          <span className="gt-inner-ring" />
           <span className="gt-sunburst" />
-          <span className="gt-ring gt-ring-1" />
-          <span className="gt-ring gt-ring-2" />
-          <span className="gt-ring gt-ring-3" />
 
           <span className="gt-ticket-wrap">
             <span className="gt-ticket">
