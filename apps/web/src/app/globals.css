@@ -2647,56 +2647,82 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.25);
   animation: pulse 2s ease-in-out infinite;
 }
-/* Golden Ticket FAB — replaces the plain mascot-avatar bubble, per Jose's
-   design reference (gold circle, radiating glow, ticket icon + label). */
+/* Golden Ticket FAB — Jose IMG_7203 medallion (vector face, metallic rim,
+   sunburst, tilted ticket). Same slot / openGiveawayPopup wiring. */
 .wa-fab-btn.gold-ticket {
-  width: 74px;
-  height: 74px;
+  width: 78px;
+  height: 78px;
   padding: 0;
-  flex-direction: column;
-  gap: 1px;
   overflow: visible;
-  border: 2px solid #f5c84c;
+  border: 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 36%, #4a3410 0%, #1b1408 72%);
-  box-shadow:
-    0 0 0 1px rgba(245, 200, 76, 0.25),
-    0 14px 30px -12px rgba(0, 0, 0, 0.9);
+  background: transparent;
+  box-shadow: none;
 }
 .wa-fab-btn.gold-ticket:hover {
-  box-shadow:
-    0 0 0 1px rgba(245, 200, 76, 0.4),
-    0 18px 34px -14px rgba(245, 200, 76, 0.55);
+  transform: translateY(-2px);
+  filter: drop-shadow(0 0 14px rgba(255, 200, 60, 0.55));
 }
-.gold-ticket-glow {
+.gt-halo {
   position: absolute;
-  inset: -16px;
+  inset: -10px;
   border-radius: 50%;
-  background: repeating-conic-gradient(from 0deg, rgba(245, 200, 76, 0.4) 0deg 6deg, transparent 6deg 18deg);
-  filter: blur(3px);
-  animation: gold-ticket-spin 12s linear infinite;
-  z-index: -1;
+  background: radial-gradient(circle, rgba(255, 200, 60, 0.45) 0%, rgba(255, 180, 40, 0.12) 42%, transparent 68%);
+  z-index: 0;
+  pointer-events: none;
+  animation: gt-pulse 2.8s ease-in-out infinite;
+}
+.gt-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 213, 74, 0.35);
+  z-index: 0;
   pointer-events: none;
 }
-@keyframes gold-ticket-spin {
-  to { transform: rotate(360deg); }
+.gt-ring--b {
+  inset: -12px;
+  border-color: rgba(255, 213, 74, 0.18);
+  animation: gt-ring 3.6s ease-in-out infinite;
 }
-.gold-ticket-ic {
-  font-size: 18px;
-  line-height: 1;
-  margin-top: 9px;
+.gt-face {
+  position: relative;
+  z-index: 1;
+  width: 78px;
+  height: 78px;
+  display: block;
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.65));
 }
-.gold-ticket-label {
-  font-size: 7.5px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  line-height: 1.25;
-  color: #ffe9a8;
-  text-align: center;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+.gt-shine {
+  position: absolute;
+  z-index: 2;
+  inset: 8px;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
 }
-.gold-ticket-star {
-  color: #fff3c4;
+.gt-shine::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  width: 34%;
+  left: -50%;
+  transform: skewX(-22deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: gt-shine 3.2s ease-in-out infinite;
+}
+@keyframes gt-pulse {
+  0%, 100% { opacity: 0.75; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes gt-ring {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.04); }
+}
+@keyframes gt-shine {
+  0%, 55% { left: -50%; }
+  100% { left: 130%; }
 }
 @media (min-width: 1024px) {
   .wa-fab {
@@ -2710,7 +2736,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .wa-fab-dot { animation: none !important; }
-  .gold-ticket-glow { animation: none !important; }
+  .gt-halo, .gt-ring--b, .gt-shine::after { animation: none !important; }
   .wa-fab-btn { transition: none; }
   .wa-fab-btn:hover { transform: none; }
 }
