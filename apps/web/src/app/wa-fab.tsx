@@ -5,11 +5,11 @@ import { createPortal } from 'react-dom';
 import { openGiveawayPopup } from './giveaway-fab-popup';
 
 /**
- * Ticket silhouette (objectBoundingBox): 4 small corner semicircle bites +
- * 2 larger mid-edge punches — matches design arrows on the ticket card.
+ * Ticket silhouette (objectBoundingBox): 6 equal small semicircle bites
+ * (4 corners + L/R mid-edge) — mid punches match corner crop depth.
  */
 const TICKET_CLIP =
-  'M 0.06 0 L 0.94 0 A 0.06 0.13 0 0 0 1 0.13 L 1 0.32 A 0.095 0.18 0 0 0 1 0.68 L 1 0.87 A 0.06 0.13 0 0 0 0.94 1 L 0.06 1 A 0.06 0.13 0 0 0 0 0.87 L 0 0.68 A 0.095 0.18 0 0 0 0 0.32 L 0 0.13 A 0.06 0.13 0 0 0 0.06 0 Z';
+  'M 0.06 0 L 0.94 0 A 0.06 0.13 0 0 0 1 0.13 L 1 0.37 A 0.06 0.13 0 0 0 1 0.63 L 1 0.87 A 0.06 0.13 0 0 0 0.94 1 L 0.06 1 A 0.06 0.13 0 0 0 0 0.87 L 0 0.63 A 0.06 0.13 0 0 0 0 0.37 L 0 0.13 A 0.06 0.13 0 0 0 0.06 0 Z';
 
 /**
  * Homepage floating button — opens the sorteos popup.
