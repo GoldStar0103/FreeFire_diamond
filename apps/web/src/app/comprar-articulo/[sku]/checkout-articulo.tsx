@@ -19,6 +19,7 @@ import { setPixelUserData, trackPixel } from '../../../lib/pixel';
 import { mxn } from '../../../lib/format';
 import { GatewayTabNotice, useStripeTabRedirect } from '../../../lib/gateway-tab-redirect';
 import { getMercadoPagoDeviceSessionId, loadMercadoPagoSecurity } from '../../../lib/mercadopago-device';
+import { CheckoutArticuloDatos } from './checkout-articulo-datos';
 
 type Step = 'datos' | 'confirmacion';
 
@@ -67,7 +68,6 @@ export function CheckoutArticulo({
   sku,
   displayName,
   kind,
-  price,
   priceMxn,
   maxQuantity,
   minQuantity,
@@ -318,6 +318,33 @@ export function CheckoutArticulo({
     setStripeConfirmError(message);
   };
 
+  if (step === 'datos') {
+    return (
+      <CheckoutArticuloDatos
+        sku={sku}
+        displayName={displayName}
+        kind={kind}
+        priceMxn={priceMxn}
+        maxQuantity={maxQuantity}
+        minQuantity={minQuantity}
+        stockByRegion={stockByRegion}
+        cancelledNotice={cancelledNotice}
+        validation={validation}
+        validating={validating}
+        validateAction={validateAction}
+        quantity={quantity}
+        quantityInput={quantityInput}
+        setQuantity={setQuantity}
+        setQuantityInput={setQuantityInput}
+        mailboxConfirmed={mailboxConfirmed}
+        setMailboxConfirmed={setMailboxConfirmed}
+        quickPicks={quickPicks}
+        canContinue={canContinue}
+        onContinue={confirmStep}
+      />
+    );
+  }
+
   return (
     <div className="ck">
       <div className="resumen">
@@ -330,182 +357,7 @@ export function CheckoutArticulo({
         </div>
       </div>
 
-      {cancelledNotice && <div className="alert warn">{cancelledNotice}</div>}
-
-      {step === 'datos' && (
-        <section className={`paso${found ? ' confirmado' : ''}`}>
-          <h2>
-            <span className="n" aria-hidden="true">
-              1
-            </span>
-            Datos de la entrega
-          </h2>
-          <p className="ayuda">Lo encuentras en tu perfil dentro del juego, debajo de tu nombre.</p>
-
-          <form action={validateAction}>
-            <label className="field">
-              <span>Tu ID de Free Fire</span>
-              <input
-                name="playerId"
-                inputMode="numeric"
-                pattern="\d*"
-                placeholder="Ej. 123456789"
-                defaultValue={validation.playerId ?? ''}
-                required
-                autoFocus
-                disabled={validating}
-              />
-            </label>
-
-            {validation.message && (
-              <div className={validation.status === 'error' ? 'alert bad' : 'alert warn'}>
-                {validation.message}
-              </div>
-            )}
-
-            {found ? (
-              <div className="eres">
-                <p>¿Eres tú?</p>
-                {validation.avatarUrl && (
-                  <img
-                    src={validation.avatarUrl}
-                    alt=""
-                    width={56}
-                    height={56}
-                    style={{ borderRadius: '50%', display: 'block', margin: '0 auto 8px' }}
-                  />
-                )}
-                <b>{validation.nickname ?? 'Cuenta verificada'}</b>
-                {(validation.level != null || region) && (
-                  <p className="hint center" style={{ marginTop: 2 }}>
-                    {validation.level != null ? `Nivel ${validation.level}` : null}
-                    {validation.level != null && region ? ' · ' : null}
-                    {region ? `Región: ${REGION_LABEL[region] ?? region}` : null}
-                  </p>
-                )}
-                <div className="fila">
-                  <button type="submit" className="btn-ghost" disabled={validating}>
-                    No, cambiar ID
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div style={{ marginTop: 12 }}>
-                <button className="btn-primary" type="submit" disabled={validating}>
-                  {validating ? 'Buscando…' : 'Buscar mi cuenta'}
-                </button>
-              </div>
-            )}
-          </form>
-
-          {found && (
-            <label className="field">
-              <span>
-                Cantidad ({price} c/u){minQuantity > 1 ? ` · mínimo ${minQuantity}` : ''}
-              </span>
-              <input
-                type="number"
-                min={minQuantity}
-                max={maxQuantity}
-                value={quantityInput}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setQuantityInput(raw);
-                  const parsed = Math.trunc(Number(raw));
-                  if (raw.trim() !== '' && Number.isFinite(parsed)) setQuantity(parsed);
-                }}
-                onBlur={() => {
-                  const clamped = Math.max(minQuantity, Math.min(maxQuantity, quantity || minQuantity));
-                  setQuantity(clamped);
-                  setQuantityInput(String(clamped));
-                }}
-              />
-            </label>
-          )}
-
-          {found && quickPicks.length > 1 && (
-            <div className="qpick" role="group" aria-label="Cantidades rápidas">
-              {quickPicks.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className={`qpick-btn${quantity === v ? ' activo' : ''}`}
-                  onClick={() => {
-                    setQuantity(v);
-                    setQuantityInput(String(v));
-                  }}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {found && belowMinimum && (
-            <div className="alert warn">La compra mínima de este artículo es {minQuantity} unidades.</div>
-          )}
-
-          {found && aboveMaximum && (
-            <div className="alert warn">La cantidad máxima por pedido es {maxQuantity} unidades.</div>
-          )}
-
-          {found && !belowMinimum && !aboveMaximum && insufficientStock && (
-            <div className="alert warn">
-              Solo quedan {stockAvailable} disponibles en esta región. Reduce la cantidad para continuar.
-            </div>
-          )}
-
-          {found && quantity > 1 && (
-            <p className="hint" style={{ marginTop: -4 }}>
-              Total: {totalLabel}
-            </p>
-          )}
-
-          {found && (
-            <div className="aviso" style={{ marginTop: 12 }}>
-              <p style={{ margin: '0 0 9px' }}>
-                Este envío llegará directamente a tu buzón dentro del juego, si está lleno no se podrá
-                entregar tu pedido y perderás tu dinero.
-              </p>
-              <p style={{ margin: '0 0 2px', fontWeight: 800 }}>¿Confirmas que tienes tu correo vacío?</p>
-              <div className="confirmar">
-                <button
-                  type="button"
-                  className={`btn-confirmar${mailboxConfirmed ? ' activo' : ''}`}
-                  onClick={() => setMailboxConfirmed((v) => !v)}
-                >
-                  {mailboxConfirmed ? '✓ Confirmado' : 'Sí, confirmo'}
-                </button>
-              </div>
-              <small>Para poder enviar estos ítems tu cuenta necesita ser al menos nvl 15.</small>
-              <p style={{ margin: '9px 0 0', fontSize: 10.5, color: '#d8c48c', lineHeight: 1.5 }}>
-                El nivel exacto exigido puede variar según el artículo, y RocketPass solo lo confirma al
-                procesar el pedido. Si tu cuenta no lo alcanza o tu buzón está lleno, el pedido se
-                rechaza y tu pago se reembolsa — ver{' '}
-                <a href="/legal/terminos" target="_blank" rel="noreferrer">
-                  Términos y Condiciones
-                </a>
-                .
-              </p>
-            </div>
-          )}
-
-          {found && (
-            <button
-              className="btn-primary"
-              type="button"
-              disabled={!canContinue}
-              onClick={confirmStep}
-              style={{ marginTop: 12 }}
-            >
-              Continuar →
-            </button>
-          )}
-        </section>
-      )}
-
-      {step === 'confirmacion' && (
-        <section className="paso">
+      <section className="paso">
           <h2>
             <span className="n" aria-hidden="true">
               2
@@ -842,7 +694,6 @@ export function CheckoutArticulo({
             ← Volver
           </button>
         </section>
-      )}
     </div>
   );
 }
