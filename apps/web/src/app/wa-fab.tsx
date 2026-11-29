@@ -11,11 +11,9 @@ import { openGiveawayPopup } from './giveaway-fab-popup';
 const TICKET_CLIP =
   'M 0.06 0 L 0.94 0 A 0.06 0.13 0 0 0 1 0.13 L 1 0.37 A 0.06 0.13 0 0 0 1 0.63 L 1 0.87 A 0.06 0.13 0 0 0 0.94 1 L 0.06 1 A 0.06 0.13 0 0 0 0 0.87 L 0 0.63 A 0.06 0.13 0 0 0 0 0.37 L 0 0.13 A 0.06 0.13 0 0 0 0.06 0 Z';
 
-const RAY_COUNT = 12;
-
 /**
  * Homepage floating button — opens the sorteos popup.
- * Face is the Golden Ticket emblem: 12 sunburst rays + 3 staggered rings.
+ * Face is the Golden Ticket emblem: 12-ray sunburst + 3 sequential rings.
  */
 export function WaFab() {
   const [mounted, setMounted] = useState(false);
@@ -43,12 +41,7 @@ export function WaFab() {
             </defs>
           </svg>
 
-          <span className="gt-rays">
-            {Array.from({ length: RAY_COUNT }, (_, i) => (
-              <i key={i} style={{ ['--i' as string]: i }} />
-            ))}
-          </span>
-
+          <span className="gt-sunburst" />
           <span className="gt-ring gt-ring-1" />
           <span className="gt-ring gt-ring-2" />
           <span className="gt-ring gt-ring-3" />
