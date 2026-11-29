@@ -2648,35 +2648,116 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   animation: pulse 2s ease-in-out infinite;
 }
 /*
- * Golden Ticket FAB — port of Design files/Golden Ticket.zip
- * (Figma Make `.ticket-wrap` / `.ticket` / …). Ticket only; medallion
- * rings / sunburst / sparkles omitted per prior direction.
- * Aspect: ZIP ticket is 57% × 25.5% of the square badge → ~2.235:1.
+ * Golden Ticket FAB — full emblem from Design files/Golden Ticket.zip
+ * (Figma Make `.badge`: outer/inner rings, sunburst, ticket, sparkles).
+ * Sized for the home FAB (~96px square).
  */
 .wa-fab-btn.gold-ticket {
-  width: 136px;
-  height: 76px;
+  width: 110px;
+  height: 110px;
   padding: 0;
   overflow: visible;
   border: 0;
-  border-radius: 0;
+  border-radius: 50%;
   background: transparent;
   box-shadow: none;
   font-family: Arial, Helvetica, sans-serif;
   color: #3f2707;
 }
 .wa-fab-btn.gold-ticket:hover {
-  transform: translateY(-2px);
-  filter: drop-shadow(0 0 14px rgba(255, 200, 60, 0.55));
+  transform: translateY(-2px) scale(1.04);
+  filter: drop-shadow(0 0 16px rgba(255, 200, 60, 0.55));
 }
-.gt-ticket-wrap {
+.gt-badge {
   position: relative;
   display: block;
-  width: 128px;
-  height: 57px;
-  transform: rotate(-13.5deg);
-  filter: drop-shadow(0 8px 8px rgb(98 59 0 / 20%));
+  width: 110px;
+  height: 110px;
+  isolation: isolate;
   pointer-events: none;
+}
+.gt-outer-ring,
+.gt-inner-ring {
+  position: absolute;
+  z-index: 2;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.gt-outer-ring {
+  inset: 7.5%;
+  padding: 2px;
+  background: linear-gradient(
+    122deg,
+    #a86b09 3%,
+    #ffe98a 12%,
+    #e1a72a 24%,
+    #fff0a0 40%,
+    #bd7a09 56%,
+    #ffd85d 74%,
+    #b87507 89%,
+    #ffe78b
+  );
+  filter: drop-shadow(0 2px 3px rgb(112 74 12 / 16%));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.gt-inner-ring {
+  inset: 16%;
+  padding: 4px;
+  background: conic-gradient(
+    from 218deg,
+    #be7807,
+    #ffd151 9%,
+    #fff39a 18%,
+    #c3830a 28%,
+    #ffda5b 41%,
+    #a96a06 52%,
+    #ffe672 65%,
+    #fff2a4 74%,
+    #ce890b 88%,
+    #be7807
+  );
+  box-shadow: 0 2px 6px rgb(90 54 0 / 16%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.gt-sunburst {
+  position: absolute;
+  z-index: 0;
+  inset: 19.3%;
+  overflow: hidden;
+  border-radius: 50%;
+  opacity: 0.36;
+  background:
+    radial-gradient(circle, rgb(255 220 99 / 80%) 0 16%, transparent 59%),
+    repeating-conic-gradient(
+      from -6deg,
+      rgb(182 121 11 / 40%) 0deg 7deg,
+      transparent 7deg 17deg,
+      rgb(255 213 79 / 30%) 17deg 24deg,
+      transparent 24deg 35deg
+    );
+}
+.gt-sunburst::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle, rgb(255 238 169 / 65%) 0 15%, transparent 67%);
+  content: '';
+}
+.gt-ticket-wrap {
+  position: absolute;
+  z-index: 3;
+  top: 37.5%;
+  left: 50%;
+  width: 57%;
+  height: 25.5%;
+  transform: translateX(-50%) rotate(-13.5deg);
+  filter: drop-shadow(0 4px 4px rgb(98 59 0 / 25%));
 }
 .gt-ticket {
   position: relative;
@@ -2705,13 +2786,13 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
     3.5% 87%,
     0 86%
   );
-  box-shadow: inset 0 0 26px rgb(255 245 169 / 80%);
+  box-shadow: inset 0 0 10px rgb(255 245 169 / 80%);
 }
 .gt-ticket-border {
   position: absolute;
   z-index: 1;
   inset: 8% 4%;
-  border: 2.5px solid rgb(131 77 4 / 58%);
+  border: 1.5px solid rgb(131 77 4 / 58%);
   clip-path: polygon(
     0 12%,
     3% 12%,
@@ -2747,7 +2828,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
 }
 .gt-golden {
   display: block;
-  font-size: 15px;
+  font-size: 9px;
   font-weight: 900;
   line-height: 0.9;
   letter-spacing: -0.07em;
@@ -2757,7 +2838,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   display: block;
   margin-top: 9%;
   padding-left: 5%;
-  font-size: 7px;
+  font-size: 4px;
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0.42em;
@@ -2774,7 +2855,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   display: block;
   width: 16%;
   height: 13%;
-  min-width: 3px;
+  min-width: 1.5px;
   background: rgb(87 51 5 / 72%);
 }
 .gt-star {
@@ -2795,7 +2876,64 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
     2% 36%,
     39% 35%
   );
-  filter: drop-shadow(0 2px 1px rgb(255 231 116 / 55%));
+  filter: drop-shadow(0 1px 1px rgb(255 231 116 / 55%));
+}
+.gt-sparkle {
+  position: absolute;
+  z-index: 5;
+  display: block;
+  width: 5.7%;
+  aspect-ratio: 1;
+  background: linear-gradient(135deg, #fff9d7, #fff);
+  clip-path: polygon(
+    50% 0,
+    58% 38%,
+    100% 50%,
+    58% 60%,
+    50% 100%,
+    42% 60%,
+    0 50%,
+    42% 38%
+  );
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 85%));
+}
+.gt-sparkle-one {
+  top: 22.2%;
+  left: 66.6%;
+}
+.gt-sparkle-two {
+  top: 61%;
+  left: 68.6%;
+  width: 4.4%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gt-badge {
+    animation: gt-badge-arrive 700ms cubic-bezier(0.22, 0.9, 0.35, 1) both;
+  }
+  .gt-sparkle {
+    animation: gt-glint 2.8s ease-in-out 800ms infinite;
+  }
+  .gt-sparkle-two {
+    animation-delay: 1.35s;
+  }
+}
+@keyframes gt-badge-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes gt-glint {
+  0%,
+  72%,
+  100% {
+    opacity: 0.78;
+    transform: scale(0.86);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
 }
 @media (min-width: 1024px) {
   .wa-fab {

@@ -6,8 +6,8 @@ import { openGiveawayPopup } from './giveaway-fab-popup';
 
 /**
  * Homepage floating button — opens the sorteos popup.
- * Face is the ticket from Design files/Golden Ticket.zip (Figma Make
- * `.ticket` / `.ticket-wrap`), without the medallion rings/sunburst/sparkles.
+ * Face is the full Golden Ticket emblem from Design files/Golden Ticket.zip
+ * (Figma Make `.badge`: rings + sunburst + ticket + sparkles).
  */
 export function WaFab() {
   const [mounted, setMounted] = useState(false);
@@ -26,25 +26,33 @@ export function WaFab() {
         aria-label="Ver sorteos"
         onClick={openGiveawayPopup}
       >
-        {/* Markup mirrors .tmp Make App.tsx ticket block */}
-        <span className="gt-ticket-wrap" aria-hidden="true">
-          <span className="gt-ticket">
-            <span className="gt-ticket-border" />
-            <span className="gt-ticket-content">
-              <span className="gt-ticket-copy">
-                <span className="gt-golden">GOLDEN</span>
-                <span className="gt-label">TICKET</span>
+        <span className="gt-badge" aria-hidden="true">
+          <span className="gt-outer-ring" />
+          <span className="gt-inner-ring" />
+          <span className="gt-sunburst" />
+
+          <span className="gt-ticket-wrap">
+            <span className="gt-ticket">
+              <span className="gt-ticket-border" />
+              <span className="gt-ticket-content">
+                <span className="gt-ticket-copy">
+                  <span className="gt-golden">GOLDEN</span>
+                  <span className="gt-label">TICKET</span>
+                </span>
+                <span className="gt-perf">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="gt-star" />
               </span>
-              <span className="gt-perf">
-                <i />
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-              <span className="gt-star" />
             </span>
           </span>
+
+          <i className="gt-sparkle gt-sparkle-one" />
+          <i className="gt-sparkle gt-sparkle-two" />
         </span>
       </button>
     </div>,

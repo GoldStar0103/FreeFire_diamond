@@ -32,6 +32,8 @@ import { HowItWorks } from './how-it-works';
 import { CountUp } from './count-up';
 import { MascotMedia } from './mascot-media';
 import { SiteHeader } from './site-header';
+import { WaFab } from './wa-fab';
+import { GiveawayFabPopup } from './giveaway-fab-popup';
 import { supportUrl } from '../lib/support';
 
 export const dynamic = 'force-dynamic';
@@ -148,6 +150,8 @@ export default async function HomePage() {
   return (
     <main className="page hm">
       <SiteHeader fadeOnScroll showSocial />
+      <WaFab />
+      <GiveawayFabPopup />
 
       <div className="hm-layout">
         <div className="hm-col-main">
