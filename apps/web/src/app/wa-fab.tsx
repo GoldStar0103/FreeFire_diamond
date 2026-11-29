@@ -5,18 +5,16 @@ import { createPortal } from 'react-dom';
 import { openGiveawayPopup } from './giveaway-fab-popup';
 
 /**
- * Ticket silhouette (objectBoundingBox 0–1):
- * - 4 concave corner bites (quarter-ellipses)
- * - L/R mid-edge semicircle punch-outs
- * Matches the annotated design reference.
+ * Ticket silhouette (objectBoundingBox): 4 circular corner bites +
+ * L/R mid-edge semicircle punch-outs — matches design screenshots.
  */
 const TICKET_CLIP =
-  'M 0.06 0 L 0.94 0 A 0.06 0.14 0 0 1 1 0.14 L 1 0.32 A 0.1 0.18 0 0 0 1 0.68 L 1 0.86 A 0.06 0.14 0 0 1 0.94 1 L 0.06 1 A 0.06 0.14 0 0 1 0 0.86 L 0 0.68 A 0.1 0.18 0 0 0 0 0.32 L 0 0.14 A 0.06 0.14 0 0 1 0.06 0 Z';
+  'M 0.065 0 L 0.935 0 A 0.065 0.145 0 0 1 1 0.145 L 1 0.30 A 0.09 0.20 0 0 0 1 0.70 L 1 0.855 A 0.065 0.145 0 0 0 0.935 1 L 0.065 1 A 0.065 0.145 0 0 0 0 0.855 L 0 0.70 A 0.09 0.20 0 0 0 0 0.30 L 0 0.145 A 0.065 0.145 0 0 1 0.065 0 Z';
 
 /**
  * Homepage floating button — opens the sorteos popup.
- * Face is the full Golden Ticket emblem from Design files/Golden Ticket.zip,
- * with ticket silhouette matching the design's corner + side cutouts.
+ * Face is the full Golden Ticket emblem from Design files/Golden Ticket.zip
+ * with ticket cutouts matching the design reference.
  */
 export function WaFab() {
   const [mounted, setMounted] = useState(false);
