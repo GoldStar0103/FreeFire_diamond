@@ -2759,31 +2759,13 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   transform: translateX(-50%) rotate(-13.5deg);
   filter: drop-shadow(0 4px 4px rgb(98 59 0 / 25%));
 }
-.gt-defs {
+.gt-ticket-svg {
   position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-}
-.gt-ticket {
-  position: relative;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
-  overflow: hidden;
-  background:
-    linear-gradient(104deg, transparent 0 30%, rgb(255 255 255 / 78%) 42%, transparent 54%),
-    linear-gradient(135deg, #fff28c 0%, #ffd04f 39%, #ffb423 76%, #ffe06a 100%);
-  /* 4 corner circular bites + L/R mid semicircles (design arrows). */
-  clip-path: url(#gt-ticket-clip);
-  box-shadow: inset 0 0 10px rgb(255 245 169 / 80%);
-}
-.gt-ticket-border {
-  position: absolute;
-  z-index: 1;
-  inset: 8% 4%;
-  border: 1.5px solid rgb(131 77 4 / 58%);
-  clip-path: url(#gt-ticket-clip);
+  overflow: visible;
 }
 .gt-ticket-content {
   position: absolute;
@@ -2793,6 +2775,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   grid-template-columns: 1fr 11% 22%;
   align-items: center;
   padding: 7% 7% 7% 11%;
+  pointer-events: none;
 }
 .gt-ticket-copy {
   align-self: center;

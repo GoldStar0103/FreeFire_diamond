@@ -5,16 +5,15 @@ import { createPortal } from 'react-dom';
 import { openGiveawayPopup } from './giveaway-fab-popup';
 
 /**
- * Ticket silhouette (objectBoundingBox): 4 circular corner bites +
- * L/R mid-edge semicircle punch-outs — matches design screenshots.
+ * Ticket path in viewBox 0 0 112 50 — true circular cutouts:
+ * 4 corner bites (r=7.5) + L/R mid semicircles (r=9.5).
  */
-const TICKET_CLIP =
-  'M 0.065 0 L 0.935 0 A 0.065 0.145 0 0 1 1 0.145 L 1 0.30 A 0.09 0.20 0 0 0 1 0.70 L 1 0.855 A 0.065 0.145 0 0 0 0.935 1 L 0.065 1 A 0.065 0.145 0 0 0 0 0.855 L 0 0.70 A 0.09 0.20 0 0 0 0 0.30 L 0 0.145 A 0.065 0.145 0 0 1 0.065 0 Z';
+const TICKET_PATH =
+  'M 7.5 0 L 104.5 0 A 7.5 7.5 0 0 1 112 7.5 L 112 15.5 A 9.5 9.5 0 0 0 112 34.5 L 112 42.5 A 7.5 7.5 0 0 0 104.5 50 L 7.5 50 A 7.5 7.5 0 0 0 0 42.5 L 0 34.5 A 9.5 9.5 0 0 0 0 15.5 L 0 7.5 A 7.5 7.5 0 0 1 7.5 0 Z';
 
 /**
  * Homepage floating button — opens the sorteos popup.
- * Face is the full Golden Ticket emblem from Design files/Golden Ticket.zip
- * with ticket cutouts matching the design reference.
+ * Face matches design ticket cutouts (6 notches from reference).
  */
 export function WaFab() {
   const [mounted, setMounted] = useState(false);
@@ -34,35 +33,54 @@ export function WaFab() {
         onClick={openGiveawayPopup}
       >
         <span className="gt-badge" aria-hidden="true">
-          <svg className="gt-defs" width="0" height="0" aria-hidden="true">
-            <defs>
-              <clipPath id="gt-ticket-clip" clipPathUnits="objectBoundingBox">
-                <path d={TICKET_CLIP} />
-              </clipPath>
-            </defs>
-          </svg>
-
           <span className="gt-outer-ring" />
           <span className="gt-inner-ring" />
           <span className="gt-sunburst" />
 
           <span className="gt-ticket-wrap">
-            <span className="gt-ticket">
-              <span className="gt-ticket-border" />
-              <span className="gt-ticket-content">
-                <span className="gt-ticket-copy">
-                  <span className="gt-golden">GOLDEN</span>
-                  <span className="gt-label">TICKET</span>
-                </span>
-                <span className="gt-perf">
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span className="gt-star" />
+            <svg
+              className="gt-ticket-svg"
+              viewBox="0 0 112 50"
+              width="100%"
+              height="100%"
+              preserveAspectRatio="none"
+            >
+              <defs>
+                <linearGradient id="gtGoldFill" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#fff28c" />
+                  <stop offset="39%" stopColor="#ffd04f" />
+                  <stop offset="76%" stopColor="#ffb423" />
+                  <stop offset="100%" stopColor="#ffe06a" />
+                </linearGradient>
+                <linearGradient id="gtShine" x1="0.28" y1="0" x2="0.52" y2="1">
+                  <stop offset="0%" stopColor="rgb(255 255 255 / 0)" />
+                  <stop offset="42%" stopColor="rgb(255 255 255 / 0.78)" />
+                  <stop offset="54%" stopColor="rgb(255 255 255 / 0)" />
+                </linearGradient>
+              </defs>
+              <path d={TICKET_PATH} fill="url(#gtGoldFill)" />
+              <path d={TICKET_PATH} fill="url(#gtShine)" />
+              <path
+                d={TICKET_PATH}
+                fill="none"
+                stroke="rgb(131 77 4 / 0.58)"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            <span className="gt-ticket-content">
+              <span className="gt-ticket-copy">
+                <span className="gt-golden">GOLDEN</span>
+                <span className="gt-label">TICKET</span>
               </span>
+              <span className="gt-perf">
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="gt-star" />
             </span>
           </span>
 
