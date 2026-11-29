@@ -119,9 +119,84 @@ export default async function PromocionesPage() {
         />
       </section>
 
-      <Link href="/articulos" className="card" style={{ display: 'block', marginBottom: 14 }}>
-        <b>Cajas, fragmentos y membresías de RocketPass →</b>
-        <p className="hint" style={{ margin: '4px 0 0' }}>Artículos con stock limitado, aparte de las recargas de diamantes.</p>
+      <Link href="/articulos" className="lvl-items" aria-label="Ver cajas, fragmentos y Pase Booyah">
+        <div className="lvl-items__top">
+          <span className="lvl-items__eyebrow">Más que diamantes</span>
+          <span className="lvl-items__stock">
+            <i className="lvl-items__dot" aria-hidden="true" />
+            Stock limitado
+          </span>
+        </div>
+
+        <h3 className="lvl-items__title">
+          Cajas, fragmentos y <span>Pase Booyah</span>
+        </h3>
+        <p className="lvl-items__sub">
+          Artículos especiales disponibles aparte de las recargas de diamantes. Se entregan directo a
+          tu ID.
+        </p>
+
+        <div className="lvl-items__grid">
+          <div className="lvl-item lvl-item--caja">
+            <span className="lvl-item__badge">Popular</span>
+            <i className="lvl-item__spark" aria-hidden="true" />
+            <i className="lvl-item__spark" aria-hidden="true" />
+            <div className="lvl-item__img">
+              <picture>
+                <source srcSet="/design/articulos/caja.webp" type="image/webp" />
+                <img src="/design/articulos/caja.png" alt="Caja de Free Fire" loading="lazy" />
+              </picture>
+            </div>
+            <span className="lvl-item__name">Cajas</span>
+          </div>
+          <div className="lvl-item lvl-item--frag">
+            <span className="lvl-item__badge">Canjeables</span>
+            <i className="lvl-item__spark" aria-hidden="true" />
+            <i className="lvl-item__spark" aria-hidden="true" />
+            <div className="lvl-item__img">
+              <picture>
+                <source srcSet="/design/articulos/fragmento.webp" type="image/webp" />
+                <img src="/design/articulos/fragmento.png" alt="Fragmento" loading="lazy" />
+              </picture>
+            </div>
+            <span className="lvl-item__name">Fragmentos</span>
+          </div>
+          <div className="lvl-item lvl-item--pase">
+            <span className="lvl-item__badge">Limitado</span>
+            <i className="lvl-item__spark" aria-hidden="true" />
+            <i className="lvl-item__spark" aria-hidden="true" />
+            <div className="lvl-item__img">
+              <picture>
+                <source srcSet="/design/articulos/pase-booyah.webp" type="image/webp" />
+                <img src="/design/articulos/pase-booyah.png" alt="Pase Booyah" loading="lazy" />
+              </picture>
+            </div>
+            <span className="lvl-item__name">Pase Booyah</span>
+          </div>
+        </div>
+
+        <div className="lvl-items__foot">
+          <span className="lvl-items__cta">
+            Ver artículos
+            <span className="lvl-items__cta-ico" aria-hidden="true">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </span>
+          </span>
+          <p className="lvl-items__note">
+            ⚡ <b>Unidades limitadas</b> · se agotan rápido
+          </p>
+        </div>
       </Link>
 
       {campaigns.length === 0 && (
