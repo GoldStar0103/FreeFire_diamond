@@ -2759,6 +2759,12 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   transform: translateX(-50%) rotate(-13.5deg);
   filter: drop-shadow(0 4px 4px rgb(98 59 0 / 25%));
 }
+.gt-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
 .gt-ticket {
   position: relative;
   display: block;
@@ -2768,24 +2774,8 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   background:
     linear-gradient(104deg, transparent 0 30%, rgb(255 255 255 / 78%) 42%, transparent 54%),
     linear-gradient(135deg, #fff28c 0%, #ffd04f 39%, #ffb423 76%, #ffe06a 100%);
-  clip-path: polygon(
-    0 14%,
-    3.5% 13%,
-    4% 8%,
-    7% 0,
-    93% 0,
-    96% 8%,
-    96.5% 13%,
-    100% 14%,
-    100% 86%,
-    96.5% 87%,
-    96% 92%,
-    93% 100%,
-    7% 100%,
-    4% 92%,
-    3.5% 87%,
-    0 86%
-  );
+  /* 4 corner semicircle bites + 2 mid-edge punches (design arrows). */
+  clip-path: url(#gt-ticket-clip);
   box-shadow: inset 0 0 10px rgb(255 245 169 / 80%);
 }
 .gt-ticket-border {
@@ -2793,24 +2783,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   z-index: 1;
   inset: 8% 4%;
   border: 1.5px solid rgb(131 77 4 / 58%);
-  clip-path: polygon(
-    0 12%,
-    3% 12%,
-    4% 4%,
-    8% 0,
-    92% 0,
-    96% 4%,
-    97% 12%,
-    100% 12%,
-    100% 88%,
-    97% 88%,
-    96% 96%,
-    92% 100%,
-    8% 100%,
-    4% 96%,
-    3% 88%,
-    0 88%
-  );
+  clip-path: url(#gt-ticket-clip);
 }
 .gt-ticket-content {
   position: absolute;
