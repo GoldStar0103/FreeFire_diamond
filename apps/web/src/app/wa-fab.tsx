@@ -6,8 +6,7 @@ import { openGiveawayPopup } from './giveaway-fab-popup';
 
 /**
  * Homepage floating button — above the bottom nav on the right. Opens the
- * sorteos popup. Face is Jose's Golden Ticket medallion asset
- * (`/design/golden-ticket-fab.png` from Design files/Golden Ticket.zip).
+ * sorteos popup. Face is Jose's Golden Ticket stub only (no medallion).
  */
 export function WaFab() {
   const [mounted, setMounted] = useState(false);
@@ -26,15 +25,23 @@ export function WaFab() {
         aria-label="Ver sorteos"
         onClick={openGiveawayPopup}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className="gt-img"
-          src="/design/golden-ticket-fab.png"
-          alt=""
-          width={78}
-          height={78}
-          draggable={false}
-        />
+        <span className="gt-ticket" aria-hidden="true">
+          <span className="gt-ticket-border" />
+          <span className="gt-ticket-content">
+            <span className="gt-ticket-copy">
+              <span className="gt-golden">GOLDEN</span>
+              <span className="gt-label">TICKET</span>
+            </span>
+            <span className="gt-perf">
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="gt-star" />
+          </span>
+        </span>
       </button>
     </div>,
     document.body,

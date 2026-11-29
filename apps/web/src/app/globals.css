@@ -2647,28 +2647,104 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.25);
   animation: pulse 2s ease-in-out infinite;
 }
-/* Golden Ticket FAB — Jose medallion asset (/design/golden-ticket-fab.png). */
+/* Golden Ticket FAB — ticket stub only (Jose Make CSS, no medallion). */
 .wa-fab-btn.gold-ticket {
-  width: 82px;
-  height: 82px;
+  width: 118px;
+  height: 64px;
   padding: 0;
   overflow: visible;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 .wa-fab-btn.gold-ticket:hover {
   transform: translateY(-2px);
-  filter: drop-shadow(0 0 16px rgba(255, 200, 60, 0.6));
+  filter: drop-shadow(0 0 14px rgba(255, 200, 60, 0.55));
 }
-.gt-img {
+.gt-ticket {
+  position: relative;
   display: block;
-  width: 82px;
-  height: 82px;
-  object-fit: contain;
+  width: 112px;
+  height: 50px;
+  transform: rotate(-13.5deg);
+  overflow: hidden;
+  background:
+    linear-gradient(104deg, transparent 0 30%, rgb(255 255 255 / 78%) 42%, transparent 54%),
+    linear-gradient(135deg, #fff28c 0%, #ffd04f 39%, #ffb423 76%, #ffe06a 100%);
+  clip-path: polygon(
+    0 14%, 3.5% 13%, 4% 8%, 7% 0, 93% 0, 96% 8%, 96.5% 13%, 100% 14%,
+    100% 86%, 96.5% 87%, 96% 92%, 93% 100%, 7% 100%, 4% 92%, 3.5% 87%, 0 86%
+  );
+  box-shadow: inset 0 0 12px rgb(255 245 169 / 80%);
+  filter: drop-shadow(0 6px 8px rgb(98 59 0 / 35%));
   pointer-events: none;
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55));
+}
+.gt-ticket-border {
+  position: absolute;
+  z-index: 1;
+  inset: 8% 4%;
+  border: 2px solid rgb(131 77 4 / 58%);
+  clip-path: polygon(
+    0 12%, 3% 12%, 4% 4%, 8% 0, 92% 0, 96% 4%, 97% 12%, 100% 12%,
+    100% 88%, 97% 88%, 96% 96%, 92% 100%, 8% 100%, 4% 96%, 3% 88%, 0 88%
+  );
+}
+.gt-ticket-content {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 11% 22%;
+  align-items: center;
+  padding: 7% 7% 7% 11%;
+}
+.gt-ticket-copy {
+  text-align: center;
+  text-shadow: 0 1px 0 rgb(255 244 165 / 55%);
+}
+.gt-golden {
+  display: block;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: -0.07em;
+  color: #533006;
+}
+.gt-label {
+  display: block;
+  margin-top: 6%;
+  padding-left: 4%;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.36em;
+  color: #68400c;
+}
+.gt-perf {
+  display: flex;
+  height: 86%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-around;
+}
+.gt-perf i {
+  display: block;
+  width: 3px;
+  height: 3px;
+  background: rgb(87 51 5 / 72%);
+}
+.gt-star {
+  display: block;
+  width: 80%;
+  aspect-ratio: 1;
+  justify-self: center;
+  background: linear-gradient(145deg, #85500a, #342004);
+  clip-path: polygon(
+    50% 0%, 61% 35%, 98% 36%, 68% 57%, 79% 94%,
+    50% 72%, 20% 94%, 31% 57%, 2% 36%, 39% 35%
+  );
+  filter: drop-shadow(0 1px 1px rgb(255 231 116 / 55%));
 }
 @media (min-width: 1024px) {
   .wa-fab {
