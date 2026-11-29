@@ -27,15 +27,6 @@ export function WaFab() {
         onClick={openGiveawayPopup}
       >
         <span className="gt-badge" aria-hidden="true">
-          {/* objectBoundingBox clip: chamfers + mid-edge semicircle punch-outs */}
-          <svg className="gt-defs" width="0" height="0" aria-hidden="true">
-            <defs>
-              <clipPath id="gt-ticket-clip" clipPathUnits="objectBoundingBox">
-                <path d="M 0.07 0 L 0.93 0 L 0.96 0.08 L 0.965 0.13 L 1 0.14 L 1 0.36 A 0.07 0.14 0 0 0 1 0.64 L 1 0.86 L 0.965 0.87 L 0.96 0.92 L 0.93 1 L 0.07 1 L 0.04 0.92 L 0.035 0.87 L 0 0.86 L 0 0.64 A 0.07 0.14 0 0 0 0 0.36 Z" />
-              </clipPath>
-            </defs>
-          </svg>
-
           <span className="gt-outer-ring" />
           <span className="gt-inner-ring" />
           <span className="gt-sunburst" />
