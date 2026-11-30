@@ -2767,8 +2767,9 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   /* Ellipse radii ≈ circular bites (tuned smaller to match design). */
   --gt-cx: 4.5%;
   --gt-cy: 10%;
-  --gt-mx: 7%;
-  --gt-my: 15.5%;
+  /* Side mid notches at 2/3 of previous size. */
+  --gt-mx: 4.67%;
+  --gt-my: 10.33%;
   position: relative;
   display: block;
   width: 100%;
