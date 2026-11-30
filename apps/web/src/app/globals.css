@@ -2675,7 +2675,6 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   height: 110px;
   isolation: isolate;
   pointer-events: none;
-  transform-origin: center center;
 }
 .gt-outer-ring,
 .gt-inner-ring {
@@ -2683,8 +2682,6 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   z-index: 2;
   border-radius: 50%;
   pointer-events: none;
-  transform-origin: center center;
-  will-change: transform;
 }
 .gt-outer-ring {
   inset: 7.5%;
@@ -2734,17 +2731,16 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   inset: 19.3%;
   overflow: hidden;
   border-radius: 50%;
-  opacity: 0.36;
+  opacity: 0.48;
   transform-origin: center center;
   will-change: transform;
+  /* Exactly 12 rays (30° period) — spins behind the ticket (z-index 0 < 3). */
   background:
     radial-gradient(circle, rgb(255 220 99 / 80%) 0 16%, transparent 59%),
     repeating-conic-gradient(
       from -6deg,
-      rgb(182 121 11 / 40%) 0deg 7deg,
-      transparent 7deg 17deg,
-      rgb(255 213 79 / 30%) 17deg 24deg,
-      transparent 24deg 35deg
+      rgb(182 121 11 / 55%) 0deg 9deg,
+      transparent 9deg 30deg
     );
 }
 .gt-sunburst::after {
@@ -2753,6 +2749,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   border-radius: inherit;
   background: radial-gradient(circle, rgb(255 238 169 / 65%) 0 15%, transparent 67%);
   content: '';
+  pointer-events: none;
 }
 .gt-ticket-wrap {
   position: absolute;
@@ -2764,7 +2761,6 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   transform: translateX(-50%) rotate(-13.5deg);
   transform-origin: center center;
   filter: drop-shadow(0 4px 4px rgb(98 59 0 / 25%));
-  will-change: transform;
 }
 /*
  * Ticket silhouette: 4 circular corner bites + 2 mid-edge semicircles.
@@ -2919,7 +2915,6 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
     42% 38%
   );
   filter: drop-shadow(0 0 3px rgb(255 255 255 / 85%));
-  will-change: transform, opacity;
 }
 .gt-sparkle-one {
   top: 22.2%;
@@ -2931,97 +2926,13 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   width: 4.4%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .gt-badge {
-    animation: gt-badge-arrive 780ms cubic-bezier(0.22, 0.9, 0.35, 1) both;
-  }
-  .gt-outer-ring {
-    animation: gt-ring-spin 20s linear infinite;
-  }
-  .gt-inner-ring {
-    animation: gt-ring-spin-rev 14s linear infinite;
-  }
   .gt-sunburst {
-    animation: gt-burst-spin 26s linear infinite;
-  }
-  .gt-ticket-wrap {
-    animation: gt-ticket-float 3.4s ease-in-out infinite;
-  }
-  .gt-sparkle {
-    animation: gt-glint 2.5s ease-in-out 700ms infinite;
-  }
-  .gt-sparkle-two {
-    animation-delay: 1.35s;
-  }
-  .gt-star {
-    animation: gt-star-twinkle 2.8s ease-in-out infinite;
-  }
-  .wa-fab-btn.gold-ticket:hover .gt-outer-ring {
-    animation-duration: 9s;
-  }
-  .wa-fab-btn.gold-ticket:hover .gt-inner-ring {
-    animation-duration: 6s;
-  }
-  .wa-fab-btn.gold-ticket:hover .gt-sunburst {
-    animation-duration: 12s;
+    animation: gt-sunburst-spin 18s linear infinite;
   }
 }
-@keyframes gt-badge-arrive {
-  from {
-    opacity: 0;
-    transform: scale(0.88) rotate(-8deg);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-  }
-}
-@keyframes gt-ring-spin {
+@keyframes gt-sunburst-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes gt-ring-spin-rev {
-  to {
-    transform: rotate(-360deg);
-  }
-}
-@keyframes gt-burst-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes gt-ticket-float {
-  0%,
-  100% {
-    transform: translateX(-50%) rotate(-13.5deg) translateY(0);
-    filter: drop-shadow(0 4px 4px rgb(98 59 0 / 25%));
-  }
-  50% {
-    transform: translateX(-50%) rotate(-11.5deg) translateY(-2.5px);
-    filter: drop-shadow(0 7px 8px rgb(98 59 0 / 32%));
-  }
-}
-@keyframes gt-glint {
-  0%,
-  68%,
-  100% {
-    opacity: 0.55;
-    transform: scale(0.82) rotate(0deg);
-  }
-  78% {
-    opacity: 1;
-    transform: scale(1.2) rotate(18deg);
-  }
-}
-@keyframes gt-star-twinkle {
-  0%,
-  100% {
-    filter: drop-shadow(0 1px 1px rgb(255 231 116 / 45%));
-    opacity: 0.92;
-  }
-  50% {
-    filter: drop-shadow(0 0 3px rgb(255 220 100 / 85%));
-    opacity: 1;
   }
 }
 @media (min-width: 1024px) {
@@ -3038,13 +2949,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   .wa-fab-dot { animation: none !important; }
   .wa-fab-btn { transition: none; }
   .wa-fab-btn:hover { transform: none; }
-  .gt-badge,
-  .gt-outer-ring,
-  .gt-inner-ring,
-  .gt-sunburst,
-  .gt-ticket-wrap,
-  .gt-sparkle,
-  .gt-star {
+  .gt-sunburst {
     animation: none !important;
   }
 }
