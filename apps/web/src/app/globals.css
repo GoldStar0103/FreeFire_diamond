@@ -2864,26 +2864,30 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   mask-repeat: no-repeat;
   mask-composite: intersect;
 }
-/* Support: diagonal gold sheen sweeps the ticket face (~4.5s). */
+/* Light-sweep: a bright beam travels left → right across the ticket face. */
 .gt-ticket-sheen {
   position: absolute;
   z-index: 3;
-  top: -50%;
-  left: -80%;
-  width: 55%;
-  height: 200%;
+  top: -20%;
+  left: 0;
+  width: 42%;
+  height: 140%;
   background: linear-gradient(
-    105deg,
-    transparent 0 38%,
-    rgb(255 255 255 / 0) 42%,
-    rgb(255 255 255 / 80%) 49%,
-    rgb(255 236 160 / 45%) 54%,
-    transparent 62% 100%
+    90deg,
+    transparent 0%,
+    rgb(255 248 210 / 0) 18%,
+    rgb(255 255 255 / 55%) 42%,
+    rgb(255 255 255 / 90%) 50%,
+    rgb(255 236 150 / 50%) 58%,
+    rgb(255 248 210 / 0) 78%,
+    transparent 100%
   );
   pointer-events: none;
-  mix-blend-mode: soft-light;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transform: translateX(-120%);
   will-change: transform, opacity;
-  animation: gt-ticket-sheen 4.5s ease-in-out infinite;
+  animation: gt-ticket-sheen 3.2s ease-in-out infinite;
 }
 .gt-ticket-border {
   position: absolute;
@@ -3053,21 +3057,21 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
 }
 @keyframes gt-ticket-sheen {
   0%,
-  52% {
+  28% {
     opacity: 0;
-    transform: translateX(0);
+    transform: translateX(-120%);
   }
-  58% {
+  36% {
     opacity: 1;
   }
-  78% {
-    opacity: 0.9;
-    transform: translateX(220%);
+  64% {
+    opacity: 1;
+    transform: translateX(160%);
   }
-  88%,
+  72%,
   100% {
     opacity: 0;
-    transform: translateX(260%);
+    transform: translateX(220%);
   }
 }
 @keyframes gt-ring-spin {
