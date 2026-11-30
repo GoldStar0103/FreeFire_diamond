@@ -30,10 +30,16 @@ export function WaFab() {
           <span className="gt-outer-ring" />
           <span className="gt-inner-ring" />
           <span className="gt-sunburst" />
+          {/* Golden Pulse Burst: rings expand from the ticket, clipped inside the medallion. */}
+          <span className="gt-pulse">
+            <span className="gt-pulse-ring gt-pulse-a" />
+            <span className="gt-pulse-ring gt-pulse-b" />
+          </span>
 
           <span className="gt-ticket-wrap">
             <span className="gt-ticket">
               <span className="gt-ticket-border" />
+              <span className="gt-ticket-sheen" />
               <span className="gt-ticket-content">
                 <span className="gt-ticket-copy">
                   <span className="gt-golden">GOLDEN</span>
