@@ -2966,9 +2966,6 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   .wa-fab-dot { animation: none !important; }
   .wa-fab-btn { transition: none; }
   .wa-fab-btn:hover { transform: none; }
-  .gt-sunburst::before {
-    animation: none !important;
-  }
 }
 
 /* ── WhatsApp channel popup (approved redesign, 2026-11-07) ──────────────
