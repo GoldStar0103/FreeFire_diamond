@@ -17,10 +17,16 @@ function parts(endsAtMs: number, includeDays: boolean) {
   };
 }
 
-/** Live HRS/MIN/SEG (and optional DÍAS) countdown for an open raffle card. */
-export function SorteosCountdown({ endsAt }: { endsAt: string }) {
+/** Live HRS/MIN/SEG (and optional DÍAS) countdown — `sx` list cards or `sd` detail. */
+export function SorteosCountdown({
+  endsAt,
+  variant = 'sx',
+}: {
+  endsAt: string;
+  variant?: 'sx' | 'sd';
+}) {
   const endsAtMs = new Date(endsAt).getTime();
-  const includeDays = endsAtMs - Date.now() >= 86_400_000;
+  const includeDays = variant === 'sx' && endsAtMs - Date.now() >= 86_400_000;
   const [t, setT] = useState(() => parts(endsAtMs, includeDays));
 
   useEffect(() => {
@@ -28,13 +34,20 @@ export function SorteosCountdown({ endsAt }: { endsAt: string }) {
     return () => window.clearInterval(id);
   }, [endsAtMs, includeDays]);
 
-  return (
-    <div className="sx-cd">
+  const label =
+    variant === 'sd' ? (
+      <span>Termina en</span>
+    ) : (
       <span>
         Termina
         <br />
         en
       </span>
+    );
+
+  return (
+    <div className={variant === 'sd' ? 'sd-cd' : 'sx-cd'}>
+      {label}
       <ol>
         {includeDays && (
           <li>

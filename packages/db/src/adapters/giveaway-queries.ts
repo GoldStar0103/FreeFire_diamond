@@ -169,6 +169,14 @@ export async function listMyGiveawayEntries(db: Database, playerProfileId: strin
 
 // ── full transparency: works for any status, not just 'open' ───────────────
 
+export interface PublicGiveawayWinner {
+  displayName: string;
+  /** Free Fire ID snapshot at draw — masked for public UI. */
+  freeFireId: string;
+  position: number;
+  deliveryStatus: 'pending' | 'delivered' | 'failed';
+}
+
 export interface PublicGiveaway {
   id: string;
   title: string;
@@ -181,10 +189,12 @@ export interface PublicGiveaway {
   closesAt: Date;
   maxEntriesPerPlayer: number | null;
   maxParticipants: number | null;
+  winnerCount: number;
   totalEntryCount: number;
   totalEntrants: number;
   /** One per winner — a giveaway can draw several, per the client's request. Empty before it's drawn. */
   winnerDisplayNames: string[];
+  winners: PublicGiveawayWinner[];
   drawnAt: Date | null;
   cancelReason: string | null;
 }
@@ -214,6 +224,7 @@ export async function getGiveawayPublic(db: Database, id: string): Promise<Publi
       closesAt: giveaways.closesAt,
       maxEntriesPerPlayer: giveaways.maxEntriesPerPlayer,
       maxParticipants: giveaways.maxParticipants,
+      winnerCount: giveaways.winnerCount,
       drawnAt: giveaways.drawnAt,
       cancelReason: giveaways.cancelReason,
     })
@@ -228,11 +239,24 @@ export async function getGiveawayPublic(db: Database, id: string): Promise<Publi
     .where(eq(giveawayEntries.giveawayId, id));
 
   const winners = await db
-    .select({ displayName: playerProfiles.displayName, playerId: playerProfiles.playerId })
+    .select({
+      displayName: playerProfiles.displayName,
+      playerId: playerProfiles.playerId,
+      freeFireId: giveawayWinners.freeFireId,
+      position: giveawayWinners.position,
+      deliveryStatus: giveawayWinners.deliveryStatus,
+    })
     .from(giveawayWinners)
     .innerJoin(playerProfiles, eq(playerProfiles.id, giveawayWinners.playerProfileId))
     .where(eq(giveawayWinners.giveawayId, id))
     .orderBy(giveawayWinners.position);
+
+  const winnerRows: PublicGiveawayWinner[] = winners.map((w) => ({
+    displayName: publicDisplayName(w.displayName, w.playerId),
+    freeFireId: w.freeFireId,
+    position: w.position,
+    deliveryStatus: w.deliveryStatus,
+  }));
 
   return {
     id: row.id,
@@ -246,9 +270,11 @@ export async function getGiveawayPublic(db: Database, id: string): Promise<Publi
     closesAt: row.closesAt,
     maxEntriesPerPlayer: row.maxEntriesPerPlayer,
     maxParticipants: row.maxParticipants,
+    winnerCount: row.winnerCount,
     totalEntryCount: entryRows.reduce((sum, e) => sum + e.entryCount, 0),
     totalEntrants: entryRows.length,
-    winnerDisplayNames: winners.map((w) => publicDisplayName(w.displayName, w.playerId)),
+    winnerDisplayNames: winnerRows.map((w) => w.displayName),
+    winners: winnerRows,
     drawnAt: row.drawnAt,
     cancelReason: row.cancelReason,
   };
