@@ -7,8 +7,13 @@
  * correctness and readability win over a cleverer join here.
  */
 
-import { and, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
-import { defaultOrderNumber, LEVEL_PASS_REWARD_COMBO_KEY, ticketsForLp } from '@levelup/engine';
+import { and, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import {
+  defaultOrderNumber,
+  GIVEAWAY_PRIZE_COMBO_KEY,
+  LEVEL_PASS_REWARD_COMBO_KEY,
+  ticketsForLp,
+} from '@levelup/engine';
 import type {
   GrantableRewardOrder,
   LevelPassCheckpointConfig,
@@ -334,9 +339,21 @@ export class DrizzleLevelPassStore implements LevelPassSweepStore, RewardFulfill
           // is oldest-first and capped, crowd newer creditable orders out of
           // the batch entirely — see `markNotCreditable`.
           isNull(orders.levelPassSkippedAt),
-          // A reward order is not a sale — awarding it LP would let a free
-          // checkpoint reward generate another, recursive checkpoint reward.
-          ne(orders.comboKey, LEVEL_PASS_REWARD_COMBO_KEY),
+          // Neither a Level Pass reward nor a giveaway prize is a sale —
+          // awarding LP for either would let a free reward generate another,
+          // recursive reward. `ne(orders.comboKey, ...)` alone is NOT enough:
+          // every RocketPass item order also has `comboKey = null` (see
+          // `item-ordering-store.ts`), and SQL's `NULL <> 'x'` evaluates to
+          // NULL, which `WHERE` treats as false — so a bare `ne()` here was
+          // silently excluding every item order from ever earning LP/Golden
+          // Tickets too, the exact same NULL-exclusion bug class
+          // `accounting-queries.ts`'s `notASyntheticOrder()` was fixed for
+          // (commit 57a081d). This `isNull(...)` branch is what lets a real
+          // item order (non-synthetic, comboKey genuinely null) through.
+          or(
+            isNull(orders.comboKey),
+            and(ne(orders.comboKey, LEVEL_PASS_REWARD_COMBO_KEY), ne(orders.comboKey, GIVEAWAY_PRIZE_COMBO_KEY)),
+          ),
           // Item (RocketPass) orders earn LP/Golden Tickets the same way
           // diamond orders do — Jose confirmed this explicitly (2026-11-14):
           // the profit on the order converts to LP exactly like a top-up's

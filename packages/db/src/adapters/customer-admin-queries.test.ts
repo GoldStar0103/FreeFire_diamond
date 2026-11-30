@@ -79,7 +79,7 @@ async function seedSeason(seasonNumber = 1) {
 
 async function seedPlayer(
   playerId: string,
-  opts: { displayName?: string; seasonId?: string; lp?: number; diamonds?: number } = {},
+  opts: { displayName?: string; seasonId?: string; lp?: number; diamonds?: number; ticketBalance?: number } = {},
 ) {
   const [profile] = await db
     .insert(playerProfiles)
@@ -89,6 +89,7 @@ async function seedPlayer(
       displayName: opts.displayName ?? null,
       lifetimeDiamondsPurchased: opts.diamonds ?? 0,
       lifetimeRechargeCount: opts.diamonds ? 1 : 0,
+      ticketBalance: opts.ticketBalance ?? 0,
     })
     .returning();
 
@@ -153,6 +154,14 @@ describe.skipIf(!PG_AVAILABLE)('listAdminCustomers', () => {
     expect(rows.map((r) => r.displayName)).toEqual(['Beto', 'Ana']);
     expect(rows[0]).toMatchObject({ lp: 300, seasonalDiamonds: 2_000, rank: 1 });
     expect(rows[1]).toMatchObject({ lp: 60, seasonalDiamonds: 500, rank: 2 });
+  });
+
+  it('reports the Golden Tickets balance alongside season standing', async () => {
+    const season = await seedSeason();
+    await seedPlayer('100001', { displayName: 'Ana', seasonId: season.id, ticketBalance: 140 });
+
+    const rows = await listAdminCustomers(db, { seasonId: season.id });
+    expect(rows[0]).toMatchObject({ ticketBalance: 140 });
   });
 
   it('includes a player who has not bought anything this season, at zero', async () => {
@@ -235,6 +244,14 @@ describe.skipIf(!PG_AVAILABLE)('getAdminCustomerDetail', () => {
 
     expect(detail).toMatchObject({ displayName: 'Ana', season: null });
     expect(detail?.economics.profitGeneratedCents).toBe(0);
+  });
+
+  it('reports the Golden Tickets balance', async () => {
+    const ana = await seedPlayer('100001', { displayName: 'Ana', ticketBalance: 70 });
+
+    const detail = await getAdminCustomerDetail(db, ana.id);
+
+    expect(detail?.ticketBalance).toBe(70);
   });
 
   it('reports the season economics the customer must never see', async () => {

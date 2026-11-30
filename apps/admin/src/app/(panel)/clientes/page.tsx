@@ -74,6 +74,7 @@ export default async function ClientesPage({
                 <th className="num">💎 temporada</th>
                 <th className="num">💎 histórico</th>
                 <th className="num">Recargas</th>
+                <th className="num">🎟️ tickets</th>
                 <th>Bóveda</th>
               </tr>
             </thead>
@@ -91,6 +92,7 @@ export default async function ClientesPage({
                   <td className="num">{diamonds(row.seasonalDiamonds)}</td>
                   <td className="num">{diamonds(row.lifetimeDiamondsPurchased)}</td>
                   <td className="num">{row.lifetimeRechargeCount}</td>
+                  <td className="num">{row.ticketBalance.toLocaleString('es-MX')}</td>
                   <td>
                     {row.vaultActive ? (
                       <span className="badge ok">Abierta</span>

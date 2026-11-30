@@ -17,7 +17,7 @@ import { eq, sql as raw } from 'drizzle-orm';
 import { createOrder } from '@levelup/engine';
 import { ProviderSimulator, type ProviderProduct, type UsdTenK } from '@levelup/provider';
 import { createDb, type Database } from '../index.js';
-import { LEVEL_PASS_REWARD_COMBO_KEY } from '@levelup/engine';
+import { GIVEAWAY_PRIZE_COMBO_KEY, LEVEL_PASS_REWARD_COMBO_KEY } from '@levelup/engine';
 import {
   badgeDefinitions,
   campaigns,
@@ -605,10 +605,20 @@ describe.skipIf(!PG_AVAILABLE)('findUnprocessedOrders', () => {
     // Jose confirmed (2026-11-14) item orders earn LP/Golden Tickets exactly
     // like diamond orders — the same profit-based formula, just sourced from
     // item_order_details' RocketPass cost snapshot instead of orderItems.costUsd.
+    //
+    // `comboKey: null` here is deliberate, not incidental: `item-ordering-store.ts`
+    // sets it to null for every real item order (items have no combo). An
+    // earlier version of this test left whatever comboKey `placeOrder`'s
+    // diamond combo had set, which masked a real bug — a bare
+    // `ne(orders.comboKey, LEVEL_PASS_REWARD_COMBO_KEY)` in the store's WHERE
+    // clause silently excluded every row with comboKey = null (SQL's
+    // `NULL <> 'x'` is NULL, not true), so no item order ever earned LP/tickets
+    // in production despite this test passing. Fixed in the store; this
+    // assertion now matches the real insert shape so it would catch a regression.
     await seedProfile('100001');
     const order = await placeOrder('100001');
     await completeOrder(order.id, { completedAt: new Date('2026-02-01'), costUsd: '1.0000', method: 'transfer_manual', gateway: null, amountReceivedCents: 10_000 });
-    await db.update(orders).set({ orderType: 'item' }).where(eq(orders.id, order.id));
+    await db.update(orders).set({ orderType: 'item', comboKey: null }).where(eq(orders.id, order.id));
     await db.insert(itemOrderDetails).values({
       orderId: order.id,
       itemSku: 'crate',
@@ -748,6 +758,54 @@ describe.skipIf(!PG_AVAILABLE)('findUnprocessedOrders', () => {
     const store = new DrizzleLevelPassStore(db);
     const pending = await store.findUnprocessedOrders({ completedAfter: new Date('2026-01-01'), limit: 10 });
     expect(pending).toEqual([]);
+  });
+
+  it('excludes a completed giveaway prize order — a free prize must never generate recursive LP', async () => {
+    await seedProfile('100001');
+    await db.insert(orders).values({
+      orderNumber: 'LU-PRIZE-1',
+      playerId: '100001',
+      comboId: null,
+      comboKey: GIVEAWAY_PRIZE_COMBO_KEY,
+      comboSnapshot: { name: 'Premio de sorteo' },
+      priceMxnCents: 0,
+      status: 'completed',
+      completedAt: new Date('2026-02-01'),
+    });
+
+    const store = new DrizzleLevelPassStore(db);
+    const pending = await store.findUnprocessedOrders({ completedAfter: new Date('2026-01-01'), limit: 10 });
+    expect(pending).toEqual([]);
+  });
+
+  it('still includes a real item order whose comboKey is null, alongside the exclusions above', async () => {
+    // Regression guard for the NULL-exclusion bug class: confirms the fix
+    // doesn't overcorrect into excluding every null-comboKey order.
+    await seedProfile('100001');
+    const order = await placeOrder('100001');
+    await completeOrder(order.id, {
+      completedAt: new Date('2026-02-01'),
+      costUsd: '1.0000',
+      method: 'transfer_manual',
+      gateway: null,
+      amountReceivedCents: 10_000,
+    });
+    await db.update(orders).set({ orderType: 'item', comboKey: null }).where(eq(orders.id, order.id));
+    await db.insert(itemOrderDetails).values({
+      orderId: order.id,
+      itemSku: 'crate',
+      itemNameSnapshot: 'Universal Evo Token Crate',
+      quantity: 1,
+      region: 'SAC',
+      unitPriceSnapshotCents: 10_000,
+      unitCostCentsSnapshot: 2_000,
+      fulfillmentStatus: 'delivered',
+    });
+
+    const store = new DrizzleLevelPassStore(db);
+    const pending = await store.findUnprocessedOrders({ completedAfter: new Date('2026-01-01'), limit: 10 });
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.orderId).toBe(order.id);
   });
 });
 

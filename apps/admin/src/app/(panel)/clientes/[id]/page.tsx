@@ -153,6 +153,10 @@ export default async function ClienteDetailPage({ params }: { params: Promise<{ 
           <div className="stat-label">Recargas</div>
           <div className="stat-value">{customer.lifetimeRechargeCount}</div>
         </div>
+        <div className="card">
+          <div className="stat-label">🎟️ Golden Tickets</div>
+          <div className="stat-value">{customer.ticketBalance.toLocaleString('es-MX')}</div>
+        </div>
       </div>
 
       <h2 className="section-title">Pedidos ({customer.orders.length})</h2>

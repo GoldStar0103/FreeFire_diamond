@@ -34,6 +34,8 @@ export interface AdminCustomerRow {
   vaultActive: boolean;
   lifetimeDiamondsPurchased: number;
   lifetimeRechargeCount: number;
+  /** Current Golden Tickets balance, spent entering sorteos (Module 2). */
+  ticketBalance: number;
 }
 
 export interface ListAdminCustomersInput {
@@ -101,6 +103,7 @@ export async function listAdminCustomers(
       email: playerProfiles.email,
       lifetimeDiamondsPurchased: playerProfiles.lifetimeDiamondsPurchased,
       lifetimeRechargeCount: playerProfiles.lifetimeRechargeCount,
+      ticketBalance: playerProfiles.ticketBalance,
       lp: seasonPlayerStats.lp,
       seasonalDiamonds: seasonPlayerStats.seasonalDiamonds,
       vaultStatus: vaultEntitlements.status,
@@ -142,6 +145,7 @@ export async function listAdminCustomers(
     vaultActive: row.vaultStatus === 'active',
     lifetimeDiamondsPurchased: row.lifetimeDiamondsPurchased,
     lifetimeRechargeCount: row.lifetimeRechargeCount,
+    ticketBalance: row.ticketBalance,
   }));
 }
 
@@ -196,6 +200,8 @@ export interface AdminCustomerDetail {
 
   lifetimeDiamondsPurchased: number;
   lifetimeRechargeCount: number;
+  /** Current Golden Tickets balance, spent entering sorteos (Module 2). */
+  ticketBalance: number;
 
   /**
    * Admin-only economics for the selected season. `profitGeneratedCents`
@@ -364,6 +370,7 @@ export async function getAdminCustomerDetail(
     season: seasonBlock,
     lifetimeDiamondsPurchased: profile.lifetimeDiamondsPurchased,
     lifetimeRechargeCount: profile.lifetimeRechargeCount,
+    ticketBalance: profile.ticketBalance,
     economics,
     orders: orderRows.map((row) => ({
       orderId: row.orderId,
