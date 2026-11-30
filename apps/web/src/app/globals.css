@@ -2732,10 +2732,18 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   animation: gt-ring-spin-rev 28s linear infinite;
 }
 /*
- * Clear golden sunlight (static 12 rays) always visible behind the ticket.
- * Soft outward bursts layer on top — no spin, sunlight hue stays golden.
+ * Clear golden sunlight (static 12 rays) behind the ticket.
+ * Rays fade from ~80% near the card → 100% transparent at the outer circle.
  */
 .gt-sunburst {
+  --gt-ray-fade: radial-gradient(
+    circle,
+    transparent 14%,
+    #000 28%,
+    rgb(0 0 0 / 55%) 48%,
+    rgb(0 0 0 / 18%) 68%,
+    transparent 86%
+  );
   position: absolute;
   z-index: 0;
   inset: 19.3%;
@@ -2743,26 +2751,14 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   border-radius: 50%;
   pointer-events: none;
   background:
-    radial-gradient(circle, rgb(255 228 130 / 80%) 0 14%, transparent 56%),
+    radial-gradient(circle, rgb(255 228 130 / 80%) 0 12%, transparent 42%),
     repeating-conic-gradient(
       from 0deg,
       rgb(255 208 70 / 80%) 0deg 8deg,
       transparent 8deg 30deg
     );
-  -webkit-mask-image: radial-gradient(
-    circle,
-    transparent 16%,
-    #000 34%,
-    #000 90%,
-    transparent 100%
-  );
-  mask-image: radial-gradient(
-    circle,
-    transparent 16%,
-    #000 34%,
-    #000 90%,
-    transparent 100%
-  );
+  -webkit-mask-image: var(--gt-ray-fade);
+  mask-image: var(--gt-ray-fade);
 }
 .gt-sunburst::before,
 .gt-sunburst::after {
@@ -2774,6 +2770,8 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
     rgb(255 230 140 / 55%) 0deg 8deg,
     transparent 8deg 30deg
   );
+  -webkit-mask-image: var(--gt-ray-fade);
+  mask-image: var(--gt-ray-fade);
   opacity: 0;
   transform: rotate(var(--gt-ray-from, 0deg)) scale(0.42);
   transform-origin: center center;
