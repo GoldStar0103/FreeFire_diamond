@@ -21,6 +21,8 @@ export interface OpenGiveaway {
   scheduleType: 'daily' | 'weekly' | 'monthly' | 'flash';
   closesAt: Date;
   maxParticipants: number | null;
+  /** How many winners this raffle will draw (shown on the public card). */
+  winnerCount: number;
   totalEntryCount: number;
   totalEntrants: number;
 }
@@ -49,6 +51,7 @@ export async function listOpenGiveaways(db: Database, now: Date = new Date()): P
       scheduleType: giveaways.scheduleType,
       closesAt: giveaways.closesAt,
       maxParticipants: giveaways.maxParticipants,
+      winnerCount: giveaways.winnerCount,
     })
     .from(giveaways)
     .where(and(eq(giveaways.status, 'open'), lt(giveaways.opensAt, now), gt(giveaways.closesAt, now)))
@@ -84,6 +87,7 @@ export async function getOpenGiveaway(db: Database, id: string, now: Date = new 
       scheduleType: giveaways.scheduleType,
       closesAt: giveaways.closesAt,
       maxParticipants: giveaways.maxParticipants,
+      winnerCount: giveaways.winnerCount,
     })
     .from(giveaways)
     .where(and(eq(giveaways.id, id), eq(giveaways.status, 'open'), lt(giveaways.opensAt, now), gt(giveaways.closesAt, now)))
