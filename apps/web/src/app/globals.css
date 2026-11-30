@@ -2764,11 +2764,11 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
  * Radial masks punch true circles (matches design arrows).
  */
 .gt-ticket {
-  /* Ellipse radii ≈ circular bites on the wide ticket (w/h ≈ 2.24). */
-  --gt-cx: 8%;
-  --gt-cy: 18%;
-  --gt-mx: 11%;
-  --gt-my: 24%;
+  /* Ellipse radii ≈ circular bites (tuned smaller to match design). */
+  --gt-cx: 4.5%;
+  --gt-cy: 10%;
+  --gt-mx: 7%;
+  --gt-my: 15.5%;
   position: relative;
   display: block;
   width: 100%;
