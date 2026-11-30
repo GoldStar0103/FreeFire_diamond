@@ -2682,6 +2682,8 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   z-index: 2;
   border-radius: 50%;
   pointer-events: none;
+  transform-origin: center center;
+  will-change: transform;
 }
 .gt-outer-ring {
   inset: 7.5%;
@@ -2702,6 +2704,8 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
+  /* Slow metallic sheen drift around the emblem. */
+  animation: gt-ring-spin 36s linear infinite;
 }
 .gt-inner-ring {
   inset: 16%;
@@ -2724,6 +2728,8 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
+  /* Counter-rotate so the frame feels alive without distracting from the ticket. */
+  animation: gt-ring-spin-rev 28s linear infinite;
 }
 /* Rays sit inside the inner gold ring and rotate behind the ticket. */
 .gt-sunburst {
@@ -2741,7 +2747,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   /* Exactly 12 rays, 30° apart — tips travel along the inner-ring perimeter. */
   background: repeating-conic-gradient(
     from 0deg,
-    rgb(255 214 90 / 78%) 0deg 8deg,
+    rgb(255 214 90 / 72%) 0deg 8deg,
     transparent 8deg 30deg
   );
   -webkit-mask-image: radial-gradient(
@@ -2760,7 +2766,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   );
   transform-origin: center center;
   will-change: transform;
-  animation: gt-sunburst-spin 12s linear infinite;
+  animation: gt-sunburst-spin 40s linear infinite;
   content: '';
 }
 .gt-sunburst::after {
@@ -2771,6 +2777,8 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
     radial-gradient(circle, rgb(255 220 99 / 70%) 0 14%, transparent 58%),
     radial-gradient(circle, rgb(255 238 169 / 55%) 0 12%, transparent 64%);
   pointer-events: none;
+  transform-origin: center center;
+  animation: gt-glow-breathe 4.8s ease-in-out infinite;
   content: '';
 }
 .gt-ticket-wrap {
@@ -2937,6 +2945,9 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
     42% 38%
   );
   filter: drop-shadow(0 0 3px rgb(255 255 255 / 85%));
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: gt-sparkle-glint 3.6s ease-in-out infinite;
 }
 .gt-sparkle-one {
   top: 22.2%;
@@ -2946,10 +2957,45 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   top: 61%;
   left: 68.6%;
   width: 4.4%;
+  animation-delay: 1.6s;
 }
+/* Decorative motion only — ticket card stays still. */
 @keyframes gt-sunburst-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+@keyframes gt-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes gt-ring-spin-rev {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes gt-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+@keyframes gt-sparkle-glint {
+  0%,
+  70%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.78) rotate(0deg);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(1.22) rotate(16deg);
   }
 }
 @media (min-width: 1024px) {
