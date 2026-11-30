@@ -2759,13 +2759,71 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   transform: translateX(-50%) rotate(-13.5deg);
   filter: drop-shadow(0 4px 4px rgb(98 59 0 / 25%));
 }
-.gt-ticket-svg {
-  position: absolute;
-  inset: 0;
+/*
+ * Ticket silhouette: 4 circular corner bites + 2 mid-edge semicircles.
+ * Radial masks punch true circles (matches design arrows).
+ */
+.gt-ticket {
+  /* Ellipse radii ≈ circular bites on the wide ticket (w/h ≈ 2.24). */
+  --gt-cx: 8%;
+  --gt-cy: 18%;
+  --gt-mx: 11%;
+  --gt-my: 24%;
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  background:
+    linear-gradient(104deg, transparent 0 30%, rgb(255 255 255 / 78%) 42%, transparent 54%),
+    linear-gradient(135deg, #fff28c 0%, #ffd04f 39%, #ffb423 76%, #ffe06a 100%);
+  box-shadow: inset 0 0 10px rgb(255 245 169 / 80%);
+  -webkit-mask-image:
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 0 0, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 100% 0, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 100% 100%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 0 100%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-mx) var(--gt-my) at 0 50%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-mx) var(--gt-my) at 100% 50%, #0000 99%, #000);
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 0 0, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 100% 0, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 100% 100%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 0 100%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-mx) var(--gt-my) at 0 50%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-mx) var(--gt-my) at 100% 50%, #0000 99%, #000);
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  mask-composite: intersect;
+}
+.gt-ticket-border {
+  position: absolute;
+  z-index: 1;
+  inset: 10% 5%;
+  border: 1.5px solid rgb(131 77 4 / 58%);
+  pointer-events: none;
+  -webkit-mask-image:
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 0 0, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 100% 0, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 100% 100%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 0 100%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-mx) var(--gt-my) at 0 50%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-mx) var(--gt-my) at 100% 50%, #0000 99%, #000);
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 0 0, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 100% 0, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 100% 100%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-cx) var(--gt-cy) at 0 100%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-mx) var(--gt-my) at 0 50%, #0000 99%, #000),
+    radial-gradient(ellipse var(--gt-mx) var(--gt-my) at 100% 50%, #0000 99%, #000);
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  mask-composite: intersect;
 }
 .gt-ticket-content {
   position: absolute;
