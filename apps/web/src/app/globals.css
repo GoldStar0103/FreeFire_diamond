@@ -2731,7 +2731,10 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   /* Counter-rotate so the frame feels alive without distracting from the ticket. */
   animation: gt-ring-spin-rev 28s linear infinite;
 }
-/* Quiet sunburst: 12 rays behind the ticket — very slow, dims with the pulse. */
+/*
+ * 12 gold rays behind the ticket — no spin.
+ * They grow outward from the card and fade at the inner ring (staggered bursts).
+ */
 .gt-sunburst {
   position: absolute;
   z-index: 0;
@@ -2739,48 +2742,44 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   overflow: hidden;
   border-radius: 50%;
   pointer-events: none;
+  background:
+    radial-gradient(circle, rgb(255 220 99 / 55%) 0 12%, transparent 52%),
+    radial-gradient(circle, rgb(255 238 169 / 40%) 0 10%, transparent 60%);
 }
-.gt-sunburst::before {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: repeating-conic-gradient(
-    from 0deg,
-    rgb(255 214 90 / 55%) 0deg 8deg,
-    transparent 8deg 30deg
-  );
-  -webkit-mask-image: radial-gradient(
-    circle,
-    transparent 22%,
-    #000 42%,
-    #000 88%,
-    transparent 100%
-  );
-  mask-image: radial-gradient(
-    circle,
-    transparent 22%,
-    #000 42%,
-    #000 88%,
-    transparent 100%
-  );
-  transform-origin: center center;
-  will-change: transform, opacity;
-  animation:
-    gt-sunburst-spin 100s linear infinite,
-    gt-sunburst-fade 2.8s ease-in-out infinite;
-  content: '';
-}
+.gt-sunburst::before,
 .gt-sunburst::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background:
-    radial-gradient(circle, rgb(255 220 99 / 70%) 0 14%, transparent 58%),
-    radial-gradient(circle, rgb(255 238 169 / 55%) 0 12%, transparent 64%);
-  pointer-events: none;
+  background: repeating-conic-gradient(
+    from var(--gt-ray-from, 0deg),
+    rgb(255 214 90 / 78%) 0deg 8deg,
+    transparent 8deg 30deg
+  );
+  -webkit-mask-image: radial-gradient(
+    circle,
+    transparent 18%,
+    #000 36%,
+    #000 86%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    circle,
+    transparent 18%,
+    #000 36%,
+    #000 86%,
+    transparent 100%
+  );
+  opacity: 0;
+  transform: rotate(var(--gt-ray-from, 0deg)) scale(0.42);
   transform-origin: center center;
-  animation: gt-glow-breathe 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+  animation: gt-rays-radiate 2.8s cubic-bezier(0.16, 0.84, 0.32, 1) infinite;
   content: '';
+}
+.gt-sunburst::after {
+  --gt-ray-from: 15deg;
+  animation-delay: 1.4s;
 }
 /* Hero: soft gold rings expand from the ticket and fade at the inner ring. */
 .gt-pulse {
@@ -3012,18 +3011,17 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   animation-delay: 1.6s;
 }
 /* Decorative motion only — ticket card stays still (no translate/rotate on wrap). */
-@keyframes gt-sunburst-spin {
-  to {
-    transform: rotate(360deg);
+@keyframes gt-rays-radiate {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--gt-ray-from, 0deg)) scale(0.4);
   }
-}
-@keyframes gt-sunburst-fade {
-  0%,
+  14% {
+    opacity: 0.95;
+  }
   100% {
-    opacity: 0.42;
-  }
-  50% {
-    opacity: 0.78;
+    opacity: 0;
+    transform: rotate(var(--gt-ray-from, 0deg)) scale(1.08);
   }
 }
 @keyframes gt-pulse-burst {
@@ -3078,17 +3076,6 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
 @keyframes gt-ring-spin-rev {
   to {
     transform: rotate(-360deg);
-  }
-}
-@keyframes gt-glow-breathe {
-  0%,
-  100% {
-    opacity: 0.72;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08);
   }
 }
 @keyframes gt-sparkle-glint {
