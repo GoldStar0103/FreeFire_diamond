@@ -2766,7 +2766,7 @@ body:has(.page.mc) .bottom-nav { max-width: 430px; }
   );
   transform-origin: center center;
   will-change: transform;
-  animation: gt-sunburst-spin 40s linear infinite;
+  animation: gt-sunburst-spin 80s linear infinite;
   content: '';
 }
 .gt-sunburst::after {
