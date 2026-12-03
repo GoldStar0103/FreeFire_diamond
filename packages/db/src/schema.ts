@@ -518,6 +518,37 @@ export const settings = pgTable('settings', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Granularity Jose can lock the USD/MXN rate at — see `fxRateLocks` below. */
+export const fxRateLockPeriod = pgEnum('fx_rate_lock_period', ['daily', 'weekly']);
+
+/**
+ * Jose's "close the books" request: once a day or week has fully elapsed, an
+ * admin can lock the USD/MXN rate that was live at that moment, so a later
+ * change to `fx_usd_mxn` (payment-settings.ts) never retroactively restates
+ * that period's recharge cost. Permanent once written — no reopen path in
+ * this pass. Every other input to a report is already immutable historical
+ * fact (order prices, RocketPass item costs frozen per order, ledger entries
+ * dated by occurredAt); the FX rate was the only thing that could drift.
+ */
+export const fxRateLocks = pgTable(
+  'fx_rate_locks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    periodType: fxRateLockPeriod('period_type').notNull(),
+    periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+    periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+    rate: numeric('rate', { precision: 10, scale: 6 }).notNull(),
+    closedByAdminId: uuid('closed_by_admin_id')
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('fx_rate_locks_period_idx').on(t.periodType, t.periodStart),
+    index('fx_rate_locks_range_idx').on(t.periodStart, t.periodEnd),
+  ],
+);
+
 // ── player accounts, seasons, Level Pass, Vault, badges ───────────────────────
 //
 // Keyed on `orders.player_id` (the Free Fire UID) rather than a new FK column
@@ -567,6 +598,7 @@ export const ledgerEntryType = pgEnum('ledger_entry_type', [
   /** A giveaway prize's monetary value, posted when an admin confirms it was delivered. */
   'giveaway_prize',
 ]);
+
 
 /**
  * A persistent player identity, independent of any season. `player_id` is the

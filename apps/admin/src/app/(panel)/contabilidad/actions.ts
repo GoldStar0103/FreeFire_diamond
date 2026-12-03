@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { addManualLedgerEntry, deleteManualLedgerEntry } from '@levelup/db';
+import { addManualLedgerEntry, closeFxPeriod, deleteManualLedgerEntry, type FxRateLockPeriod } from '@levelup/db';
 import { getDb } from '../../../lib/db';
 import { requireSession } from '../../../lib/session';
 
@@ -67,4 +67,45 @@ export async function removeLedgerEntry(formData: FormData): Promise<void> {
 
   await deleteManualLedgerEntry(getDb(), id, session.adminUserId);
   revalidatePath('/contabilidad');
+}
+
+export interface CloseFxPeriodState {
+  ok?: string;
+  error?: string;
+}
+
+/**
+ * The "closing entry" Jose asked for: locks today's live USD/MXN rate in for
+ * the day/week currently on screen, so a later rate change can never
+ * restate it. `periodStart`/`periodEnd` come from the page's own already-
+ * resolved `range` (hidden form fields) so the lock always matches exactly
+ * what was on screen when the admin clicked the button.
+ */
+export async function closeFxPeriodActionState(
+  _prev: CloseFxPeriodState,
+  formData: FormData,
+): Promise<CloseFxPeriodState> {
+  const session = await requireSession();
+
+  const periodType = String(formData.get('periodType') ?? '') as FxRateLockPeriod;
+  const periodStart = new Date(String(formData.get('periodStart') ?? ''));
+  const periodEnd = new Date(String(formData.get('periodEnd') ?? ''));
+
+  if ((periodType !== 'daily' && periodType !== 'weekly') || isNaN(periodStart.getTime()) || isNaN(periodEnd.getTime())) {
+    return { error: 'Período inválido.' };
+  }
+
+  const result = await closeFxPeriod(getDb(), { periodType, periodStart, periodEnd }, session.adminUserId);
+
+  if (!result.ok) {
+    return {
+      error:
+        result.reason === 'not_elapsed'
+          ? 'Este período todavía no termina — no se puede cerrar hasta que acabe.'
+          : 'Este período ya estaba cerrado.',
+    };
+  }
+
+  revalidatePath('/contabilidad');
+  return { ok: `Período cerrado. Tipo de cambio fijado: ${result.rate}.` };
 }

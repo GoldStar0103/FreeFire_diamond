@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import {
+  findFxRateLock,
   getAccountingSummary,
   getItemSalesBreakdown,
   getSeasonRanges,
   listManualLedgerEntries,
   mexicoCityTodayYmd,
+  type FxRateLockPeriod,
 } from '@levelup/db';
 import { ManualEntries } from './manual-entries';
+import { CloseFxPeriod } from './close-fx-period';
 import { getDb } from '../../../lib/db';
 import { requireSession } from '../../../lib/session';
 import { dateTime, mxn } from '../../../lib/format';
@@ -17,6 +20,25 @@ import {
   resolveRange,
   seasonFallbackNotice,
 } from './range';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * DAY_MS;
+
+/**
+ * The close button only ever applies to a range that is EXACTLY one full
+ * calendar day or week and has already fully elapsed — a month, a season, or
+ * today-in-progress is never "closeable" as one unit, per Jose's own ask
+ * (daily and weekly only). Derived from the resolved range's span rather than
+ * the `RangeKey`, so a custom date pick that happens to land on a full day or
+ * week works the same as the "Ayer"/"Semana" buttons.
+ */
+function closeablePeriod(range: { start: Date; end: Date }, now: Date): FxRateLockPeriod | null {
+  if (range.end > now) return null;
+  const spanMs = range.end.getTime() - range.start.getTime();
+  if (spanMs === DAY_MS) return 'daily';
+  if (spanMs === WEEK_MS) return 'weekly';
+  return null;
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +57,9 @@ export default async function ContabilidadPage({
   const summary = await getAccountingSummary(getDb(), range);
   const itemSales = await getItemSalesBreakdown(getDb(), range);
   const manualEntries = await listManualLedgerEntries(getDb(), range);
+
+  const periodType = closeablePeriod(range, new Date());
+  const existingLock = periodType ? await findFxRateLock(getDb(), periodType, range.start) : null;
 
   const reportQuery = new URLSearchParams({ rango });
   if (params.desde) reportQuery.set('desde', params.desde);
@@ -167,6 +192,20 @@ export default async function ContabilidadPage({
           <div className="stat-value">{summary.orderCounts.cancelled}</div>
         </div>
       </div>
+
+      {periodType && (
+        <CloseFxPeriod
+          periodType={periodType}
+          periodStartIso={range.start.toISOString()}
+          periodEndIso={range.end.toISOString()}
+          label={periodType === 'daily' ? 'este día' : 'esta semana'}
+          locked={
+            existingLock
+              ? { rate: existingLock.rate.toFixed(2), closedAtLabel: dateTime(existingLock.createdAt) }
+              : null
+          }
+        />
+      )}
 
       {summary.totalsByMethod.length > 0 && (
         <div className="card">

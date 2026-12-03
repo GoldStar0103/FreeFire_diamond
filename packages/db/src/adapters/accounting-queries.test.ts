@@ -19,6 +19,7 @@ import { createOrder, LEVEL_PASS_REWARD_COMBO_KEY } from '@levelup/engine';
 import { ProviderSimulator, type ProviderProduct, type UsdTenK } from '@levelup/provider';
 import { createDb, type Database } from '../index.js';
 import {
+  adminUsers,
   campaigns,
   comboItems,
   combos,
@@ -32,7 +33,8 @@ import {
 import { DrizzleCatalogSyncStore } from './catalog-sync-store.js';
 import { DrizzleOrderingStore } from './ordering-store.js';
 import { saveFxRate } from './payment-settings.js';
-import { mexicoCityDayRange } from './mexico-city-time.js';
+import { closeFxPeriod } from './fx-rate-locks.js';
+import { mexicoCityDayRange, mexicoCityWeekRange } from './mexico-city-time.js';
 import { syncCatalog } from '@levelup/engine';
 import { getAccountingSummary, getItemSalesBreakdown } from './accounting-queries.js';
 
@@ -699,5 +701,127 @@ describe.skipIf(!PG_AVAILABLE)('getItemSalesBreakdown', () => {
     // 3.6% of $100 (360) + $3.00 fixed (300) = 660, * 1.16 IVA = 765.6 -> 766
     expect(report.summary.estimatedFeeCents).toBe(766);
     expect(report.summary.netProfitCents).toBe(10_000 - 1_500 - 766);
+  });
+});
+
+describe.skipIf(!PG_AVAILABLE)('FX rate locking', () => {
+  let adminId: string;
+
+  beforeEach(async () => {
+    await db.execute(raw`TRUNCATE admin_users, fx_rate_locks RESTART IDENTITY CASCADE`);
+    const [admin] = await db
+      .insert(adminUsers)
+      .values({ email: `admin-${Math.random()}@test.com`, passwordHash: 'x' })
+      .returning();
+    adminId = admin!.id;
+  });
+
+  const LOCKED_DAY = new Date('2026-09-14T18:00:00Z');
+  const OPEN_DAY = new Date('2026-09-21T18:00:00Z'); // a week later, never closed
+
+  it("keeps a closed day's recharge cost at the rate that was live when it was closed, even after the live rate changes", async () => {
+    const order = await placeOrder('1111111111');
+    await completeOrder(order.id, {
+      completedAt: LOCKED_DAY,
+      costUsd: '1.0000', // $1.00 USD * 19.5 (the rate at close time) = $19.50 MXN = 1,950 cents
+      method: 'transfer_manual',
+      gateway: null,
+      amountReceivedCents: 10_000,
+    });
+
+    await saveFxRate(db, 19.5);
+    const lockedRange = mexicoCityDayRange(LOCKED_DAY);
+    const closeResult = await closeFxPeriod(
+      db,
+      { periodType: 'daily', periodStart: lockedRange.start, periodEnd: lockedRange.end },
+      adminId,
+    );
+    expect(closeResult).toEqual({ ok: true, rate: 19.5 });
+
+    // Jose's exact complaint: the rate moves on after closing.
+    await saveFxRate(db, 25);
+
+    const summary = await getAccountingSummary(db, lockedRange);
+    expect(summary.recargaCostCents).toBe(1_950); // still the locked 19.5, not the new 25
+    expect(summary.movements[0]?.netProfitCents).toBe(10_000 - 1_950);
+  });
+
+  it('still uses the current live rate for a day that was never closed', async () => {
+    const order = await placeOrder('2222222222');
+    await completeOrder(order.id, {
+      completedAt: OPEN_DAY,
+      costUsd: '1.0000',
+      method: 'transfer_manual',
+      gateway: null,
+      amountReceivedCents: 10_000,
+    });
+
+    await saveFxRate(db, 25); // live rate moves — nothing has locked this day, so it should follow
+
+    const summary = await getAccountingSummary(db, mexicoCityDayRange(OPEN_DAY));
+    expect(summary.recargaCostCents).toBe(2_500); // $1.00 * 25
+  });
+
+  it('converts each order at its own day\'s correct rate in a custom range spanning a closed and an open day', async () => {
+    const lockedOrder = await placeOrder('3333333333');
+    await completeOrder(lockedOrder.id, {
+      completedAt: LOCKED_DAY,
+      costUsd: '1.0000',
+      method: 'transfer_manual',
+      gateway: null,
+      amountReceivedCents: 10_000,
+    });
+
+    await saveFxRate(db, 19.5);
+    const lockedRange = mexicoCityDayRange(LOCKED_DAY);
+    await closeFxPeriod(db, { periodType: 'daily', periodStart: lockedRange.start, periodEnd: lockedRange.end }, adminId);
+
+    const openOrder = await placeOrder('4444444444');
+    await completeOrder(openOrder.id, {
+      completedAt: OPEN_DAY,
+      costUsd: '1.0000',
+      method: 'transfer_manual',
+      gateway: null,
+      amountReceivedCents: 10_000,
+    });
+
+    await saveFxRate(db, 25); // moves after the first day was closed, before the second completed
+
+    const spanningRange = { start: lockedRange.start, end: mexicoCityDayRange(OPEN_DAY).end };
+    const summary = await getAccountingSummary(db, spanningRange);
+
+    // 1,950 (locked day, at 19.5) + 2,500 (open day, at the live 25) = 4,450 —
+    // never 2 * (one rate), which is what the old single-multiply bug produced.
+    expect(summary.recargaCostCents).toBe(1_950 + 2_500);
+  });
+
+  it('a daily lock on part of a week does not affect the whole-week figure for the unlocked rest of it', async () => {
+    const mondayOfThatWeek = mexicoCityWeekRange(LOCKED_DAY).start;
+    const order1 = await placeOrder('5555555555');
+    await completeOrder(order1.id, {
+      completedAt: LOCKED_DAY,
+      costUsd: '1.0000',
+      method: 'transfer_manual',
+      gateway: null,
+      amountReceivedCents: 10_000,
+    });
+    await saveFxRate(db, 19.5);
+    const lockedRange = mexicoCityDayRange(LOCKED_DAY);
+    await closeFxPeriod(db, { periodType: 'daily', periodStart: lockedRange.start, periodEnd: lockedRange.end }, adminId);
+
+    const otherDayInSameWeek = new Date(LOCKED_DAY.getTime() + 24 * 60 * 60 * 1000);
+    const order2 = await placeOrder('6666666666');
+    await completeOrder(order2.id, {
+      completedAt: otherDayInSameWeek,
+      costUsd: '1.0000',
+      method: 'transfer_manual',
+      gateway: null,
+      amountReceivedCents: 10_000,
+    });
+    await saveFxRate(db, 25);
+
+    const weekSummary = await getAccountingSummary(db, { start: mondayOfThatWeek, end: mexicoCityWeekRange(LOCKED_DAY).end });
+    // 1,950 for the locked day + 2,500 for the still-open day right after it.
+    expect(weekSummary.recargaCostCents).toBe(1_950 + 2_500);
   });
 });

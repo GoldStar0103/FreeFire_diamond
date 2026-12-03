@@ -12,10 +12,11 @@
  */
 
 import { and, eq, gte, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
-import { GIVEAWAY_PRIZE_COMBO_KEY, LEVEL_PASS_REWARD_COMBO_KEY } from '@levelup/engine';
+import { GIVEAWAY_PRIZE_COMBO_KEY, LEVEL_PASS_REWARD_COMBO_KEY, resolveFxRateForDate } from '@levelup/engine';
 import type { Database } from '../index.js';
 import { financialLedgerEntries, itemOrderDetails, orderItems, orders, payments } from '../schema.js';
 import { getFxRate } from './payment-settings.js';
+import { listFxRateLocksInRange } from './fx-rate-locks.js';
 import type { DateRange } from './mexico-city-time.js';
 
 /** Synthetic `orders.comboKey`s that deliver something free (a reward or a prize), never counted as a sale. */
@@ -106,8 +107,17 @@ export interface SalesTotals {
   estimatedFeeCents: number;
   netSalesCents: number;
   totalsByMethod: Array<{ method: string; gateway: string | null; totalCents: number; count: number }>;
-  /** Per completed order: USD cost sum (only orders with at least one costed item). Diamond orders only. */
+  /** Per completed order: USD cost sum (only orders with at least one costed item). Diamond orders only. Informational display only — see `costCentsByOrder` for the actual MXN cost used in totals. */
   costByOrder: Map<string, number>;
+  /**
+   * Per completed order: recharge cost already converted to MXN cents, at
+   * whichever rate actually applies to that order's completion day — the
+   * locked rate if that day (or its week) was closed via `fx-rate-locks.ts`,
+   * otherwise the current live rate. Diamond orders only, disjoint from
+   * `itemCostCentsByOrder`. This, not `costByOrder * fxRate`, is the number
+   * every caller should use.
+   */
+  costCentsByOrder: Map<string, number>;
   /**
    * Per completed order: RocketPass item cost, already in MXN cents (no
    * fxRate conversion needed, unlike `costByOrder`'s USD) —
@@ -119,7 +129,7 @@ export interface SalesTotals {
   paymentInfoByOrder: Map<string, { method: string; gateway: string | null }>;
   /** Per completed order: the settled payment's estimated fee. */
   feeByOrder: Map<string, number>;
-  /** The rate these totals were converted at, so a caller can redo the same math per-order. */
+  /** The live rate, used for any order whose day isn't covered by an `fx_rate_locks` row. */
   fxRate: number;
 }
 
@@ -133,7 +143,7 @@ export interface SalesTotals {
  * calculation; this avoids the same mistake for the money itself.
  */
 export async function getSalesTotals(db: Database, range: DateRange): Promise<SalesTotals> {
-  const fxRate = await getFxRate(db);
+  const [fxRate, fxRateLocks] = await Promise.all([getFxRate(db), listFxRateLocksInRange(db, range)]);
 
   // This is a sales/revenue report — completed is the FSM's recognition
   // point (matches the existing Inicio dashboard tile).
@@ -165,14 +175,15 @@ export async function getSalesTotals(db: Database, range: DateRange): Promise<Sa
     .select({
       orderId: orderItems.orderId,
       costUsd: orderItems.costUsd,
+      completedAt: orders.completedAt,
     })
     .from(orderItems)
     .innerJoin(orders, eq(orders.id, orderItems.orderId))
     .where(completedFilter);
 
-  let costUsdTotal = 0;
   let costDataIncomplete = false;
   const costByOrder = new Map<string, number>();
+  const costCentsByOrder = new Map<string, number>();
   for (const row of costRows) {
     // Loose check: a genuinely-null numeric column can come back as either
     // `null` or `undefined` depending on the driver, and both mean "no cost
@@ -182,9 +193,18 @@ export async function getSalesTotals(db: Database, range: DateRange): Promise<Sa
       continue;
     }
     const usd = Number(row.costUsd);
-    costUsdTotal += usd;
     costByOrder.set(row.orderId, (costByOrder.get(row.orderId) ?? 0) + usd);
+
+    // Converted at whichever rate actually applied on the day THIS order
+    // completed — the locked rate if that day/week was closed, otherwise the
+    // live rate. Summing `usd * fxRate` once across the whole range (the old
+    // approach) is exactly the bug Jose reported: a rate change made today
+    // would silently restate every past order's cost, locked or not.
+    const rate = resolveFxRateForDate(fxRateLocks, row.completedAt!, fxRate);
+    const cents = Math.round(usd * rate * 100);
+    costCentsByOrder.set(row.orderId, (costCentsByOrder.get(row.orderId) ?? 0) + cents);
   }
+  const recargaDiamondCostCents = [...costCentsByOrder.values()].reduce((sum, c) => sum + c, 0);
   // RocketPass item orders have no `order_items` row at all — their cost
   // lives in `item_order_details` instead, already in MXN cents (frozen at
   // order time from `priceArs * arsRate`, see `item-ordering.ts`), so it
@@ -210,7 +230,7 @@ export async function getSalesTotals(db: Database, range: DateRange): Promise<Sa
     itemCostCentsByOrder.set(row.orderId, cost);
   }
 
-  const recargaCostCents = Math.round(costUsdTotal * fxRate * 100) + itemCostCentsTotal;
+  const recargaCostCents = recargaDiamondCostCents + itemCostCentsTotal;
 
   // The PAID payment per order — never sum across attempts. An order can have
   // a failed/expired try before a successful retry; only the row that
@@ -261,6 +281,7 @@ export async function getSalesTotals(db: Database, range: DateRange): Promise<Sa
     netSalesCents,
     totalsByMethod: [...methodTotals.values()],
     costByOrder,
+    costCentsByOrder,
     itemCostCentsByOrder,
     paymentInfoByOrder,
     feeByOrder,
@@ -446,14 +467,15 @@ export async function getAccountingSummary(
     const snapshot = row.comboSnapshot as { name?: string };
     const payment = totals.paymentInfoByOrder.get(row.id);
     const costUsd = totals.costByOrder.get(row.id);
+    const costCents = totals.costCentsByOrder.get(row.id);
     const itemCostCents = totals.itemCostCentsByOrder.get(row.id);
     const estimatedFeeCents = totals.feeByOrder.get(row.id) ?? 0;
     const netProfitCents =
       itemCostCents !== undefined
         ? row.priceMxnCents - itemCostCents - estimatedFeeCents
-        : costUsd === undefined
+        : costCents === undefined
           ? null
-          : row.priceMxnCents - Math.round(costUsd * totals.fxRate * 100) - estimatedFeeCents;
+          : row.priceMxnCents - costCents - estimatedFeeCents;
 
     return {
       orderNumber: row.orderNumber,
