@@ -530,6 +530,9 @@ export interface ItemSalesRow {
   orderCount: number;
   grossRevenueCents: number;
   costCents: number;
+  /** This SKU's share of `estimatedFeeCents` — each order's fee is attributed to its one SKU (every item order has exactly one). */
+  feeCents: number;
+  /** grossRevenueCents − costCents − feeCents, after-commission — matches `ItemSalesSummary.netProfitCents`'s accounting when summed across SKUs. */
   profitCents: number;
 }
 
@@ -580,6 +583,10 @@ export async function getItemSalesBreakdown(db: Database, range: DateRange): Pro
     .where(completedFilter);
 
   const bySku = new Map<string, ItemSalesRow>();
+  // Every item order has exactly one `item_order_details` row (one SKU) —
+  // confirmed via the 1:1 join above — so an order's fee attributes entirely
+  // to the one SKU it belongs to, with nothing left over to split.
+  const skuByOrder = new Map<string, string>();
   let grossSalesCents = 0;
   let costCents = 0;
   let unitsSold = 0;
@@ -589,6 +596,7 @@ export async function getItemSalesBreakdown(db: Database, range: DateRange): Pro
     grossSalesCents += row.priceMxnCents;
     costCents += cost;
     unitsSold += row.quantity;
+    skuByOrder.set(row.orderId, row.itemSku);
 
     const existing =
       bySku.get(row.itemSku) ??
@@ -599,6 +607,7 @@ export async function getItemSalesBreakdown(db: Database, range: DateRange): Pro
         orderCount: 0,
         grossRevenueCents: 0,
         costCents: 0,
+        feeCents: 0,
         profitCents: 0,
       } satisfies ItemSalesRow);
     existing.itemName = row.itemNameSnapshot; // latest snapshot wins — cosmetic only
@@ -625,11 +634,15 @@ export async function getItemSalesBreakdown(db: Database, range: DateRange): Pro
 
   let estimatedFeeCents = 0;
   for (const row of paidRows) {
-    estimatedFeeCents += estimateFeeCents(row.gateway, row.method, row.amountReceivedCents ?? 0);
+    const fee = estimateFeeCents(row.gateway, row.method, row.amountReceivedCents ?? 0);
+    estimatedFeeCents += fee;
+    const sku = skuByOrder.get(row.orderId);
+    const entry = sku ? bySku.get(sku) : undefined;
+    if (entry) entry.feeCents += fee;
   }
 
   for (const row of bySku.values()) {
-    row.profitCents = row.grossRevenueCents - row.costCents;
+    row.profitCents = row.grossRevenueCents - row.costCents - row.feeCents;
   }
 
   return {

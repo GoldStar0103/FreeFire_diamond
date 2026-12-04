@@ -701,6 +701,44 @@ describe.skipIf(!PG_AVAILABLE)('getItemSalesBreakdown', () => {
     // 3.6% of $100 (360) + $3.00 fixed (300) = 660, * 1.16 IVA = 765.6 -> 766
     expect(report.summary.estimatedFeeCents).toBe(766);
     expect(report.summary.netProfitCents).toBe(10_000 - 1_500 - 766);
+    // The per-SKU "Ganancia" figure must also be after-commission, not just the summary card.
+    expect(report.bySku).toHaveLength(1);
+    expect(report.bySku[0]).toMatchObject({
+      feeCents: 766,
+      profitCents: 10_000 - 1_500 - 766,
+    });
+  });
+
+  it('attributes each order\'s fee only to its own SKU, not pooled across every SKU', async () => {
+    await seedCompletedItemOrder('6060606060', {
+      completedAt: DAY,
+      itemSku: 'crate',
+      itemName: 'Evo Crate',
+      unitPriceMxnCents: 10_000,
+      unitCostMxnCents: 1_500,
+      method: 'card',
+      gateway: 'stripe',
+      amountReceivedCents: 10_000,
+    });
+    await seedCompletedItemOrder('7070707070', {
+      completedAt: DAY,
+      itemSku: 'token',
+      itemName: 'Evo Shard',
+      unitPriceMxnCents: 2_100,
+      unitCostMxnCents: 1_500,
+      method: 'transfer_manual',
+      gateway: null,
+      amountReceivedCents: 2_100,
+    });
+
+    const report = await getItemSalesBreakdown(db, mexicoCityDayRange(DAY));
+    const crate = report.bySku.find((r) => r.itemSku === 'crate');
+    const token = report.bySku.find((r) => r.itemSku === 'token');
+
+    // Only the card-paid crate order carries a fee; the manual-transfer token
+    // order's profit stays an exact subtraction, same as before this change.
+    expect(crate).toMatchObject({ feeCents: 766, profitCents: 10_000 - 1_500 - 766 });
+    expect(token).toMatchObject({ feeCents: 0, profitCents: 2_100 - 1_500 });
   });
 });
 

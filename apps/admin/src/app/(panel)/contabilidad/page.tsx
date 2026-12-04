@@ -277,7 +277,8 @@ export default async function ContabilidadPage({
                   <th className="num">Pedidos</th>
                   <th className="num">Ventas</th>
                   <th className="num">Costo</th>
-                  <th className="num">Ganancia</th>
+                  <th className="num">Comisión</th>
+                  <th className="num">Ganancia (neta)</th>
                 </tr>
               </thead>
               <tbody>
@@ -290,6 +291,7 @@ export default async function ContabilidadPage({
                     <td className="num">{row.orderCount}</td>
                     <td className="num">{mxn(row.grossRevenueCents)}</td>
                     <td className="num">{mxn(row.costCents)}</td>
+                    <td className="num">{mxn(row.feeCents)}</td>
                     <td className="num">
                       <span className={row.profitCents < 0 ? 'bad' : 'ok'}>{mxn(row.profitCents)}</span>
                     </td>
