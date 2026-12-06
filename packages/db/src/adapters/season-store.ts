@@ -84,6 +84,10 @@ export class DrizzleSeasonStore implements SeasonStore {
           .onConflictDoNothing();
       }
 
+      // Legacy safety net only, as of 2026-12: new unlocks are granted
+      // 'permanent' directly (level-pass-store.ts), which this WHERE never
+      // touches. Left in place for any 'active' row a deploy finds
+      // mid-season, so closing a season still can't leave one dangling.
       await tx
         .update(vaultEntitlements)
         .set({ status: 'expired' })

@@ -8,7 +8,7 @@ import { CuentaForm } from '../cuenta-form';
 
 export const metadata: Metadata = {
   title: 'La Bóveda',
-  description: 'Tus precios exclusivos mientras la temporada siga abierta.',
+  description: 'Desbloquea precios exclusivos de por vida completando el Level Pass.',
   alternates: { canonical: '/cuenta/boveda' },
 };
 
@@ -81,14 +81,19 @@ export default async function BovedaPage() {
 
         {vault.unlocked ? (
           <>
-            {days !== null && (
-              <span className="season-pill unlocked-gold">
-                ⏱ {days} día{days === 1 ? '' : 's'} para que cierre
-              </span>
+            {vault.permanent ? (
+              <span className="season-pill unlocked-gold">👑 Acceso de por vida</span>
+            ) : (
+              days !== null && (
+                <span className="season-pill unlocked-gold">
+                  ⏱ {days} día{days === 1 ? '' : 's'} para que cierre
+                </span>
+              )
             )}
             <p className="hint" style={{ marginTop: 10 }}>
-              Tus precios exclusivos están disponibles durante todo lo que reste de la temporada.
-              Puedes comprarlos las veces que quieras.
+              {vault.permanent
+                ? 'La desbloqueaste — tus precios exclusivos son tuyos para siempre, en cada temporada. Puedes comprarlos las veces que quieras.'
+                : 'Tus precios exclusivos están disponibles durante todo lo que reste de la temporada. Puedes comprarlos las veces que quieras.'}
             </p>
           </>
         ) : (
@@ -96,7 +101,7 @@ export default async function BovedaPage() {
             <span className="season-pill locked">🔒 Completa el Level Pass</span>
             <p className="hint" style={{ marginTop: 10 }}>
               Alcanza el último checkpoint del Level Pass para desbloquear precios exclusivos en 6
-              promociones, válidos hasta que cierre la temporada.
+              promociones — de por vida, una sola vez que la consigas.
             </p>
             <Link href="/cuenta/level-pass" className="btn sm primary" style={{ marginTop: 6 }}>
               Ver mi progreso →

@@ -13,6 +13,7 @@
         "migrate": "drizzle-kit migrate",
         "studio": "drizzle-kit studio",
         "seed": "tsx src/seed.ts",
+        "backfill:permanent-vault": "tsx src/backfill-permanent-vault.ts",
         "typecheck": "tsc --noEmit",
         "test": "vitest run"
     },

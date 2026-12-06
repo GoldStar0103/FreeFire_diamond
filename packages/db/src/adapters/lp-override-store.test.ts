@@ -291,8 +291,8 @@ describe.skipIf(!PG_AVAILABLE)('overrideOrderLp', () => {
     await overrideOrderLp(db, { orderId: order.id, adminUserId: adminId, newAwardedLp: 300 });
 
     const [vault] = await db.select().from(vaultEntitlements);
-    expect(vault?.status).toBe('active');
-    expect(vault?.expiresAt.toISOString()).toBe(new Date('2026-03-01').toISOString());
+    expect(vault?.status).toBe('permanent');
+    expect(vault?.expiresAt).toBeNull();
     expect(await db.select().from(badgeOwnerships)).toHaveLength(1);
   });
 

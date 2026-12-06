@@ -14,7 +14,7 @@
  * sale would quietly hide the real loss this refund causes.
  */
 
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { planOrderReversal, ticketsForLp, type OrderReversalPlan, type ReversibleCheckpoint } from '@levelup/engine';
 import type { Database } from '../index.js';
 import {
@@ -154,7 +154,10 @@ async function applyLevelPassReversal(
       and(
         eq(vaultEntitlements.seasonId, lpTx.seasonId),
         eq(vaultEntitlements.playerProfileId, lpTx.playerProfileId),
-        eq(vaultEntitlements.status, 'active'),
+        // A permanent grant is still reversed when the order that actually
+        // earned it is refunded — the checkpoint itself gets unwound too,
+        // so there is no longer a legitimate unlock behind it either.
+        inArray(vaultEntitlements.status, ['active', 'permanent']),
       ),
     )
     .limit(1);

@@ -478,6 +478,36 @@ describe.skipIf(!PG_AVAILABLE)('reverseCompletedOrder', () => {
     expect(vault?.status).toBe('expired');
   });
 
+  it('also closes a PERMANENT Vault grant when the order that earned it is reversed', async () => {
+    const season = await seedSeason();
+    const profile = await seedProfile('100001');
+    const order = await completedCreditedOrder({
+      seasonId: season.id,
+      playerProfileId: profile.id,
+      playerId: '100001',
+      awardedLp: 80,
+    });
+    await db.insert(levelPassCheckpointEvents).values({
+      seasonId: season.id,
+      playerProfileId: profile.id,
+      checkpointLp: 60,
+      rewardDiamonds: 110,
+      internalCostCents: 1_200,
+      status: 'pending',
+    });
+    await db.insert(vaultEntitlements).values({
+      seasonId: season.id,
+      playerProfileId: profile.id,
+      status: 'permanent',
+      expiresAt: null,
+    });
+
+    await reverseCompletedOrder(db, { orderId: order.id, adminUserId: adminId, reason: 'test' });
+
+    const [vault] = await db.select().from(vaultEntitlements);
+    expect(vault?.status).toBe('expired');
+  });
+
   it('marks the LP transaction reversed instead of deleting it, and never re-credits', async () => {
     const season = await seedSeason();
     const profile = await seedProfile('100001');

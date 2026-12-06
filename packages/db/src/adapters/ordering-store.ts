@@ -7,7 +7,7 @@
  * an unpaid order be marked paid by accident.
  */
 
-import { and, asc, eq, gt, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, notInArray, or, sql } from 'drizzle-orm';
 import { parseUsd } from '@levelup/provider';
 import type { ComboForOrder, NewOrder, OrderingStore, RecipeEntry } from '@levelup/engine';
 import { defaultOrderNumber, paymentTtlMsFor } from '@levelup/engine';
@@ -241,12 +241,18 @@ export class DrizzleOrderingStore implements OrderingStore {
       .where(
         and(
           eq(vaultEntitlements.playerProfileId, input.playerProfileId),
-          eq(vaultEntitlements.status, 'active'),
-          // Checked directly rather than trusting `status` alone — the
-          // season-close sweep is what flips expired entitlements to
-          // 'expired', and a purchase landing in the gap before that sweep
-          // runs must not slip through on a status that hasn't caught up yet.
-          gt(vaultEntitlements.expiresAt, new Date()),
+          or(
+            // Lifetime grant — no expiry to check.
+            eq(vaultEntitlements.status, 'permanent'),
+            and(
+              eq(vaultEntitlements.status, 'active'),
+              // Checked directly rather than trusting `status` alone — the
+              // season-close sweep is what flips expired entitlements to
+              // 'expired', and a purchase landing in the gap before that sweep
+              // runs must not slip through on a status that hasn't caught up yet.
+              gt(vaultEntitlements.expiresAt, new Date()),
+            ),
+          ),
         ),
       )
       .limit(1);

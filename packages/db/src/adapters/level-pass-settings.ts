@@ -87,6 +87,12 @@ export interface LevelPassCheckpointDraft {
  * would corrupt every grant computed against it afterwards — and a recipe
  * that actually delivers at least `rewardDiamonds`, via the same
  * `checkRecipe` a combo is held to.
+ *
+ * `rewardDiamonds === 0` is a deliberate exception: a "Vault only" checkpoint
+ * (added 2026-12, per Jose's 5-checkpoint request) that delivers nothing of
+ * its own — it must carry an EMPTY recipe, since there is nothing to send
+ * through the fulfilment pipeline. `level-pass-store.ts` grants a checkpoint
+ * like this immediately, with no reward order.
  */
 export function reviewLevelPassCheckpoints(
   draft: LevelPassCheckpointDraft[],
@@ -102,8 +108,8 @@ export function reviewLevelPassCheckpoints(
     if (!Number.isInteger(cp.lp) || cp.lp <= 0) {
       issues.push({ index, message: 'El umbral de LP debe ser un entero positivo.' });
     }
-    if (!Number.isInteger(cp.rewardDiamonds) || cp.rewardDiamonds <= 0) {
-      issues.push({ index, message: 'Los diamantes de recompensa deben ser un entero positivo.' });
+    if (!Number.isInteger(cp.rewardDiamonds) || cp.rewardDiamonds < 0) {
+      issues.push({ index, message: 'Los diamantes de recompensa deben ser un entero mayor o igual a cero.' });
     }
     if (!Number.isInteger(cp.costCents) || cp.costCents < 0) {
       issues.push({ index, message: 'El costo interno debe ser un entero mayor o igual a cero.' });
@@ -112,7 +118,14 @@ export function reviewLevelPassCheckpoints(
       issues.push({ index, message: 'Los umbrales de LP deben ser estrictamente crecientes.' });
     }
 
-    if (!Array.isArray(cp.recipe) || cp.recipe.length === 0) {
+    if (cp.rewardDiamonds === 0) {
+      if (Array.isArray(cp.recipe) && cp.recipe.length > 0) {
+        issues.push({
+          index,
+          message: 'Un checkpoint de 0 diamantes (solo Bóveda) no debe tener receta de entrega.',
+        });
+      }
+    } else if (!Array.isArray(cp.recipe) || cp.recipe.length === 0) {
       issues.push({ index, message: 'Debe tener al menos una recarga en la receta de entrega.' });
     } else if (cp.recipe.some((d) => !Number.isInteger(d) || d <= 0)) {
       issues.push({ index, message: 'Cada recarga de la receta debe ser un entero positivo.' });

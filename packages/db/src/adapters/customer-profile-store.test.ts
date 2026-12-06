@@ -173,7 +173,7 @@ describe.skipIf(!PG_AVAILABLE)('getMyLevelUpOverview', () => {
     const [offer] = await db.insert(vaultOffers).values({ comboId: combo!.id, vaultPriceMxnCents: 7_000, active: true }).returning();
 
     const withoutEntitlement = await getMyLevelUpOverview(db, p.id);
-    expect(withoutEntitlement.vault).toEqual({ unlocked: false, expiresAt: null, offers: [] });
+    expect(withoutEntitlement.vault).toEqual({ unlocked: false, permanent: false, expiresAt: null, offers: [] });
 
     await db.insert(vaultEntitlements).values({ seasonId: season.id, playerProfileId: p.id, status: 'active', expiresAt: season.endsAt });
     const withEntitlement = await getMyLevelUpOverview(db, p.id);
@@ -197,6 +197,18 @@ describe.skipIf(!PG_AVAILABLE)('getMyLevelUpOverview', () => {
 
     const overview = await getMyLevelUpOverview(db, p.id);
     expect(overview.vault.unlocked).toBe(false);
+  });
+
+  it('keeps a permanent Vault entitlement unlocked in a LATER season than the one it was granted in', async () => {
+    const p = await seedProfile();
+    const seasonA = await seedActiveSeason(1);
+    await db.insert(vaultEntitlements).values({ seasonId: seasonA.id, playerProfileId: p.id, status: 'permanent', expiresAt: null });
+    await db.update(seasons).set({ status: 'closed' }).where(eq(seasons.id, seasonA.id));
+    const seasonB = await seedActiveSeason(2);
+
+    const overview = await getMyLevelUpOverview(db, p.id);
+    expect(overview.season?.id).toBe(seasonB.id);
+    expect(overview.vault).toMatchObject({ unlocked: true, permanent: true, expiresAt: null });
   });
 });
 

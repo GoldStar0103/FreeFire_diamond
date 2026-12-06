@@ -60,8 +60,14 @@ export default async function ClienteDetailPage({ params }: { params: Promise<{ 
                   <span className="badge muted">Cerrada</span>
                 )}
               </div>
-              {season.vault.active && season.vault.expiresAt && (
-                <div className="hint">hasta {dateTime(season.vault.expiresAt)}</div>
+              {season.vault.active && (
+                <div className="hint">
+                  {season.vault.permanent
+                    ? '👑 Permanente'
+                    : season.vault.expiresAt
+                      ? `hasta ${dateTime(season.vault.expiresAt)}`
+                      : null}
+                </div>
               )}
             </div>
           </div>

@@ -186,7 +186,8 @@ export default async function LevelPassPage() {
                 <span className="dot">{isFinal ? <ChestMark className="icon" /> : <GemMark className="icon" />}</span>
                 <b>{cp.lp.toLocaleString('es-MX')} LP</b>
                 <span>
-                  {diamonds(cp.rewardDiamonds)} 💎{isFinal && <em> + La Bóveda</em>}
+                  {cp.rewardDiamonds > 0 && <>{diamonds(cp.rewardDiamonds)} 💎</>}
+                  {isFinal && <em>{cp.rewardDiamonds > 0 ? ' + La Bóveda' : 'La Bóveda'}</em>}
                 </span>
                 <span className="est">{label}</span>
               </li>
@@ -247,7 +248,7 @@ export default async function LevelPassPage() {
             .map((cp) => (
               <div key={cp.lp} className="card lp-history-row">
                 <span>
-                  {diamonds(cp.rewardDiamonds)} 💎
+                  {cp.rewardDiamonds > 0 ? `${diamonds(cp.rewardDiamonds)} 💎` : 'La Bóveda'}
                   <span className="hint"> · Checkpoint {cp.lp.toLocaleString('es-MX')} LP</span>
                 </span>
                 <span className="spacer" />

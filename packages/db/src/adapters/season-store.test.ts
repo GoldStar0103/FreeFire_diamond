@@ -230,6 +230,24 @@ describe.skipIf(!PG_AVAILABLE)('closeSeason', () => {
     expect(otherOne?.status).toBe('active');
   });
 
+  it('never touches a permanent Vault entitlement, even for the season being closed', async () => {
+    const season = await seedSeason();
+    const player = await seedProfile('100001', 'Someone');
+    await db.insert(vaultEntitlements).values({
+      seasonId: season.id,
+      playerProfileId: player.id,
+      status: 'permanent',
+      expiresAt: null,
+    });
+    const store = new DrizzleSeasonStore(db);
+
+    await store.closeSeason(plan({}, season.id));
+
+    const [row] = await db.select().from(vaultEntitlements);
+    expect(row?.status).toBe('permanent');
+    expect(row?.expiresAt).toBeNull();
+  });
+
   it('marks the season closed and opens the next one, active', async () => {
     const season = await seedSeason();
     const store = new DrizzleSeasonStore(db);

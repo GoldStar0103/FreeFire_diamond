@@ -582,7 +582,14 @@ export const awardSource = pgEnum('award_source', ['automatic', 'manual']);
 
 export const rewardStatus = pgEnum('reward_status', ['pending', 'granted', 'reversed']);
 
-export const vaultStatus = pgEnum('vault_status', ['active', 'expired']);
+/**
+ * 'permanent' (added 2026-12): once a player unlocks the Vault, access is now
+ * a lifetime reward — it survives the season closing, unlike 'active', which
+ * `season-store.ts`'s close step still expires automatically. New unlocks are
+ * granted 'permanent' directly (see `level-pass-store.ts`); 'active' is kept
+ * only for any pre-existing row a deploy finds mid-season.
+ */
+export const vaultStatus = pgEnum('vault_status', ['active', 'expired', 'permanent']);
 
 export const ledgerEntryType = pgEnum('ledger_entry_type', [
   'level_pass_reward',
@@ -852,7 +859,14 @@ export const levelPassCheckpointEvents = pgTable(
   ],
 );
 
-/** One per player per season — closes automatically when the season ends. */
+/**
+ * One row per player per season in which they unlocked the Vault.
+ * `seasonId` records which season the unlock happened in — a historical
+ * fact, not "which season this grant is scoped to". A 'permanent' row stays
+ * valid regardless of the currently active season; only a (legacy) 'active'
+ * row closes automatically when ITS season ends. `expiresAt` is null for a
+ * 'permanent' row — there is nothing to expire.
+ */
 export const vaultEntitlements = pgTable(
   'vault_entitlements',
   {
@@ -865,7 +879,7 @@ export const vaultEntitlements = pgTable(
       .references(() => playerProfiles.id, { onDelete: 'restrict' }),
     status: vaultStatus('status').notNull().default('active'),
     unlockedAt: timestamp('unlocked_at', { withTimezone: true }).notNull().defaultNow(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('vault_entitlements_unique_idx').on(t.seasonId, t.playerProfileId)],

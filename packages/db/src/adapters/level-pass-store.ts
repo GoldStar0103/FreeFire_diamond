@@ -256,6 +256,13 @@ export class DrizzleLevelPassStore implements LevelPassSweepStore, RewardFulfill
         // ledger entry belongs to that later fulfilment step (not built yet),
         // matching the spec's own wording: the expense is recorded "when a
         // reward is actually granted", not when it is merely earned.
+        //
+        // A `rewardDiamonds === 0` checkpoint ("Vault only", added 2026-12)
+        // is the one exception: there is nothing to deliver through the
+        // reward-order pipeline, so it's granted immediately instead of
+        // sitting 'pending' forever — `createPendingRewardOrders` treats an
+        // empty recipe as a misconfiguration to alert on, not "nothing
+        // owed", so this must never reach that path.
         await tx
           .insert(levelPassCheckpointEvents)
           .values({
@@ -264,7 +271,8 @@ export class DrizzleLevelPassStore implements LevelPassSweepStore, RewardFulfill
             checkpointLp: grant.checkpointLp,
             rewardDiamonds: grant.rewardDiamonds,
             internalCostCents: grant.costCents,
-            status: 'pending',
+            status: grant.rewardDiamonds === 0 ? 'granted' : 'pending',
+            grantedAt: grant.rewardDiamonds === 0 ? sql`now()` : null,
             source: 'automatic',
             relatedOrderId: order.orderId,
           })
@@ -278,19 +286,15 @@ export class DrizzleLevelPassStore implements LevelPassSweepStore, RewardFulfill
       }
 
       if (decision.vaultUnlocked) {
-        const [season] = await tx
-          .select({ endsAt: seasons.endsAt })
-          .from(seasons)
-          .where(eq(seasons.id, seasonId))
-          .limit(1);
-        if (season) {
-          await tx
-            .insert(vaultEntitlements)
-            .values({ seasonId, playerProfileId, status: 'active', expiresAt: season.endsAt })
-            .onConflictDoNothing({
-              target: [vaultEntitlements.seasonId, vaultEntitlements.playerProfileId],
-            });
-        }
+        // Permanent, not season-scoped — a loyalty reward that survives the
+        // season closing (see schema.ts's own comment on why). `seasonId`
+        // here just records which season the unlock happened in.
+        await tx
+          .insert(vaultEntitlements)
+          .values({ seasonId, playerProfileId, status: 'permanent', expiresAt: null })
+          .onConflictDoNothing({
+            target: [vaultEntitlements.seasonId, vaultEntitlements.playerProfileId],
+          });
 
         const [badgeDef] = await tx
           .select({ id: badgeDefinitions.id })

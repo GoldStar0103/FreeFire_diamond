@@ -82,7 +82,7 @@ export interface MyLevelUpOverview {
   /** Null when there is no active season, or this player has no rows in it yet. */
   rank: number | null;
   checkpoints: MyCheckpointProgress[];
-  vault: { unlocked: boolean; expiresAt: Date | null; offers: MyVaultOffer[] };
+  vault: { unlocked: boolean; permanent: boolean; expiresAt: Date | null; offers: MyVaultOffer[] };
   featuredBadges: MyFeaturedBadge[];
 }
 
@@ -95,7 +95,7 @@ export async function getMyLevelUpOverview(db: Database, playerProfileId: string
     .limit(1);
 
   if (!season) {
-    return { season: null, lp: 0, seasonalDiamonds: 0, rank: null, checkpoints: [], vault: { unlocked: false, expiresAt: null, offers: [] }, featuredBadges: [] };
+    return { season: null, lp: 0, seasonalDiamonds: 0, rank: null, checkpoints: [], vault: { unlocked: false, permanent: false, expiresAt: null, offers: [] }, featuredBadges: [] };
   }
 
   const [stats] = await db
@@ -138,12 +138,24 @@ export async function getMyLevelUpOverview(db: Database, playerProfileId: string
       };
     });
 
+  // A 'permanent' row is a lifetime grant — it counts regardless of which
+  // season it was originally unlocked in, not just the currently active
+  // one. Only a (legacy) 'active' row is still scoped to THIS season.
   const [vaultEntitlement] = await db
     .select({ expiresAt: vaultEntitlements.expiresAt, status: vaultEntitlements.status })
     .from(vaultEntitlements)
-    .where(and(eq(vaultEntitlements.seasonId, season.id), eq(vaultEntitlements.playerProfileId, playerProfileId)))
+    .where(
+      and(
+        eq(vaultEntitlements.playerProfileId, playerProfileId),
+        or(
+          eq(vaultEntitlements.status, 'permanent'),
+          and(eq(vaultEntitlements.seasonId, season.id), eq(vaultEntitlements.status, 'active')),
+        ),
+      ),
+    )
     .limit(1);
-  const vaultUnlocked = vaultEntitlement?.status === 'active';
+  const vaultUnlocked = vaultEntitlement !== undefined;
+  const vaultPermanent = vaultEntitlement?.status === 'permanent';
 
   const offerRows = vaultUnlocked
     ? await db
@@ -182,7 +194,7 @@ export async function getMyLevelUpOverview(db: Database, playerProfileId: string
     seasonalDiamonds: stats?.seasonalDiamonds ?? 0,
     rank,
     checkpoints,
-    vault: { unlocked: vaultUnlocked, expiresAt: vaultEntitlement?.expiresAt ?? null, offers: offerRows },
+    vault: { unlocked: vaultUnlocked, permanent: vaultPermanent, expiresAt: vaultEntitlement?.expiresAt ?? null, offers: offerRows },
     featuredBadges: featured,
   };
 }

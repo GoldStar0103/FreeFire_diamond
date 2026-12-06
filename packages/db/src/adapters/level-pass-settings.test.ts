@@ -142,4 +142,25 @@ describe.skipIf(!PG_AVAILABLE)('reviewLevelPassCheckpoints', () => {
     expect(result.checkpoints).toBeNull();
     expect(result.issues.some((i) => i.message.includes('entrega'))).toBe(true);
   });
+
+  it('accepts a 0-diamond "Vault only" checkpoint with an empty recipe', () => {
+    const result = reviewLevelPassCheckpoints([
+      draft({ lp: 1_185, rewardDiamonds: 1_160, costCents: 12_000, recipe: [1_160] }),
+      draft({ lp: 2_000, rewardDiamonds: 0, costCents: 0, recipe: [] }),
+    ]);
+    expect(result.issues).toEqual([]);
+    expect(result.checkpoints).not.toBeNull();
+  });
+
+  it('rejects a non-empty recipe on a 0-diamond checkpoint — nothing to deliver', () => {
+    const result = reviewLevelPassCheckpoints([draft({ rewardDiamonds: 0, costCents: 0, recipe: [100] })]);
+    expect(result.checkpoints).toBeNull();
+    expect(result.issues.some((i) => i.message.includes('no debe tener receta'))).toBe(true);
+  });
+
+  it('still rejects a negative reward value, only 0 is the special case', () => {
+    const result = reviewLevelPassCheckpoints([draft({ rewardDiamonds: -1, recipe: [] })]);
+    expect(result.checkpoints).toBeNull();
+    expect(result.issues.some((i) => i.message.includes('mayor o igual a cero'))).toBe(true);
+  });
 });

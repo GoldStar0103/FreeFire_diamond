@@ -412,7 +412,10 @@ describe.skipIf(!PG_AVAILABLE)('handover to the worker', () => {
 });
 
 describe.skipIf(!PG_AVAILABLE)('resolveVaultOffer / Vault purchase end to end', () => {
-  async function seedEntitledPlayer(status: 'active' | 'expired' = 'active', expiresAt?: Date) {
+  async function seedEntitledPlayer(
+    status: 'active' | 'expired' | 'permanent' = 'active',
+    expiresAt?: Date | null,
+  ) {
     const [profile] = await db
       .insert(playerProfiles)
       .values({ playerId: '7288567050', email: '7288567050@test.levelup' })
@@ -427,7 +430,7 @@ describe.skipIf(!PG_AVAILABLE)('resolveVaultOffer / Vault purchase end to end', 
       seasonId: season!.id,
       playerProfileId: profile!.id,
       status,
-      expiresAt: expiresAt ?? season!.endsAt,
+      expiresAt: status === 'permanent' ? null : expiresAt ?? season!.endsAt,
     });
     return profile!;
   }
@@ -490,6 +493,20 @@ describe.skipIf(!PG_AVAILABLE)('resolveVaultOffer / Vault purchase end to end', 
     expect(
       await store().resolveVaultOffer({ vaultOfferId: offer!.id, comboKey: 'mega_prime_48k', playerProfileId: profile.id }),
     ).toBeNull();
+  });
+
+  it('resolves the discounted price for a PERMANENT entitlement with a null expiresAt', async () => {
+    const combo = await seedCombo({ comboKey: 'mega_prime_48k', advertised: 6160, priceMxn: 750, recipe: [5600] });
+    const profile = await seedEntitledPlayer('permanent');
+    const [offer] = await db.insert(vaultOffers).values({ comboId: combo.id, vaultPriceMxnCents: 50_000, active: true }).returning();
+
+    const result = await store().resolveVaultOffer({
+      vaultOfferId: offer!.id,
+      comboKey: 'mega_prime_48k',
+      playerProfileId: profile.id,
+    });
+
+    expect(result).toEqual({ vaultPriceMxnCents: 50_000 });
   });
 
   it('returns null for an explicitly expired entitlement', async () => {

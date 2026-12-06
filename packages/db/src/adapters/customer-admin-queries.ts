@@ -106,7 +106,22 @@ export async function listAdminCustomers(
       ticketBalance: playerProfiles.ticketBalance,
       lp: seasonPlayerStats.lp,
       seasonalDiamonds: seasonPlayerStats.seasonalDiamonds,
-      vaultStatus: vaultEntitlements.status,
+      // A scalar EXISTS, not a join: a permanent grant can live on a row
+      // keyed to an EARLIER season than the one being viewed, and a plain
+      // join on that condition could fan out into more than one matched row
+      // per player (one per season they ever unlocked it in) — this way
+      // there is always exactly one boolean per player, however many
+      // historical rows they have.
+      vaultActive: seasonId
+        ? sql<boolean>`EXISTS (
+            SELECT 1 FROM vault_entitlements
+            WHERE vault_entitlements.player_profile_id = ${playerProfiles.id}
+              AND (
+                vault_entitlements.status = 'permanent'
+                OR (vault_entitlements.season_id = ${seasonId} AND vault_entitlements.status = 'active')
+              )
+          )`
+        : sql<boolean>`false`,
     })
     .from(playerProfiles)
     .leftJoin(
@@ -115,16 +130,6 @@ export async function listAdminCustomers(
         ? and(
             eq(seasonPlayerStats.playerProfileId, playerProfiles.id),
             eq(seasonPlayerStats.seasonId, seasonId),
-          )
-        : sql`false`,
-    )
-    .leftJoin(
-      vaultEntitlements,
-      seasonId
-        ? and(
-            eq(vaultEntitlements.playerProfileId, playerProfiles.id),
-            eq(vaultEntitlements.seasonId, seasonId),
-            eq(vaultEntitlements.status, 'active'),
           )
         : sql`false`,
     )
@@ -142,7 +147,7 @@ export async function listAdminCustomers(
     lp: row.lp ?? 0,
     seasonalDiamonds: row.seasonalDiamonds ?? 0,
     rank: ranks.get(row.playerProfileId) ?? null,
-    vaultActive: row.vaultStatus === 'active',
+    vaultActive: row.vaultActive,
     lifetimeDiamondsPurchased: row.lifetimeDiamondsPurchased,
     lifetimeRechargeCount: row.lifetimeRechargeCount,
     ticketBalance: row.ticketBalance,
@@ -194,7 +199,7 @@ export interface AdminCustomerDetail {
     lp: number;
     seasonalDiamonds: number;
     rank: number | null;
-    vault: { active: boolean; expiresAt: Date | null };
+    vault: { active: boolean; permanent: boolean; expiresAt: Date | null };
     checkpoints: AdminCustomerCheckpoint[];
   } | null;
 
@@ -284,13 +289,19 @@ export async function getAdminCustomerDetail(
       )
       .orderBy(levelPassCheckpointEvents.checkpointLp);
 
+    // Same cross-season rule as the storefront's own vault check: a
+    // 'permanent' row counts no matter which season it was unlocked in, not
+    // just the one currently being viewed in this admin page.
     const [vault] = await db
       .select({ status: vaultEntitlements.status, expiresAt: vaultEntitlements.expiresAt })
       .from(vaultEntitlements)
       .where(
         and(
-          eq(vaultEntitlements.seasonId, season.id),
           eq(vaultEntitlements.playerProfileId, playerProfileId),
+          or(
+            eq(vaultEntitlements.status, 'permanent'),
+            and(eq(vaultEntitlements.seasonId, season.id), eq(vaultEntitlements.status, 'active')),
+          ),
         ),
       )
       .limit(1);
@@ -303,7 +314,7 @@ export async function getAdminCustomerDetail(
       lp: stats?.lp ?? 0,
       seasonalDiamonds: stats?.seasonalDiamonds ?? 0,
       rank: ranks.get(playerProfileId) ?? null,
-      vault: { active: vault?.status === 'active', expiresAt: vault?.expiresAt ?? null },
+      vault: { active: vault !== undefined, permanent: vault?.status === 'permanent', expiresAt: vault?.expiresAt ?? null },
       checkpoints,
     };
 

@@ -7,7 +7,7 @@
  * do the same thing to a player's standing and should not diverge.
  */
 
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { planLpOverride, type LpOverridePlan, type ReversibleCheckpoint } from '@levelup/engine';
 import type { Database } from '../index.js';
 import {
@@ -17,7 +17,6 @@ import {
   levelPassCheckpointEvents,
   levelPassLpTransactions,
   seasonPlayerStats,
-  seasons,
   vaultEntitlements,
 } from '../schema.js';
 import { getLevelPassCheckpoints } from './level-pass-settings.js';
@@ -135,7 +134,7 @@ export async function overrideOrderLp(
         and(
           eq(vaultEntitlements.seasonId, lpTx.seasonId),
           eq(vaultEntitlements.playerProfileId, lpTx.playerProfileId),
-          eq(vaultEntitlements.status, 'active'),
+          inArray(vaultEntitlements.status, ['active', 'permanent']),
         ),
       )
       .limit(1);
@@ -186,6 +185,10 @@ export async function overrideOrderLp(
     }
 
     for (const grant of plan.checkpointsToCreate) {
+      // Same "Vault only" exception as level-pass-store.ts's automatic path:
+      // a 0-diamond checkpoint has nothing to deliver, so it's granted
+      // immediately instead of waiting on a reward order that will never
+      // resolve.
       await tx
         .insert(levelPassCheckpointEvents)
         .values({
@@ -194,7 +197,8 @@ export async function overrideOrderLp(
           checkpointLp: grant.checkpointLp,
           rewardDiamonds: grant.rewardDiamonds,
           internalCostCents: grant.costCents,
-          status: 'pending',
+          status: grant.rewardDiamonds === 0 ? 'granted' : 'pending',
+          grantedAt: grant.rewardDiamonds === 0 ? sql`now()` : null,
           // The admin caused this one, not the sweep.
           source: 'manual',
           relatedOrderId: input.orderId,
@@ -233,25 +237,21 @@ export async function overrideOrderLp(
     }
 
     if (plan.unlockVault) {
-      const [season] = await tx
-        .select({ endsAt: seasons.endsAt })
-        .from(seasons)
-        .where(eq(seasons.id, lpTx.seasonId))
-        .limit(1);
-      if (season) {
-        await tx
-          .insert(vaultEntitlements)
-          .values({
-            seasonId: lpTx.seasonId,
-            playerProfileId: lpTx.playerProfileId,
-            status: 'active',
-            expiresAt: season.endsAt,
-          })
-          .onConflictDoUpdate({
-            target: [vaultEntitlements.seasonId, vaultEntitlements.playerProfileId],
-            set: { status: 'active' },
-          });
-      }
+      // Permanent, not season-scoped — same lifetime-reward rule as the
+      // automatic path in level-pass-store.ts. `onConflictDoUpdate` also
+      // covers re-granting after a previous revoke (status was 'expired').
+      await tx
+        .insert(vaultEntitlements)
+        .values({
+          seasonId: lpTx.seasonId,
+          playerProfileId: lpTx.playerProfileId,
+          status: 'permanent',
+          expiresAt: null,
+        })
+        .onConflictDoUpdate({
+          target: [vaultEntitlements.seasonId, vaultEntitlements.playerProfileId],
+          set: { status: 'permanent', expiresAt: null },
+        });
 
       // Same best-effort award as the automatic path: the badge catalogue is
       // admin-managed, so the definition may simply not exist yet.

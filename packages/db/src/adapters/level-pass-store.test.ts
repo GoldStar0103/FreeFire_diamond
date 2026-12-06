@@ -481,6 +481,37 @@ describe.skipIf(!PG_AVAILABLE)('applyDecision', () => {
     expect(rows.map((r) => r.checkpointLp).sort((a, b) => a - b)).toEqual([60, 260]);
   });
 
+  it('grants a 0-diamond "Vault only" checkpoint immediately, not pending', async () => {
+    const season = await seedActiveSeason();
+    const profile = await seedProfile('100001');
+    const order = await placeOrder('100001');
+    const store = new DrizzleLevelPassStore(db);
+
+    await store.applyDecision(
+      season.id, profile.id,
+      { orderId: order.id, playerId: '100001', saleAmountCents: 100_000, productCostCents: 1_200, paymentFeeCents: 0, diamonds: 100 },
+      decision({
+        newlyCrossedCheckpoints: [
+          { checkpointLp: 1_185, rewardDiamonds: 1_160, costCents: 12_000 },
+          { checkpointLp: 2_000, rewardDiamonds: 0, costCents: 0 },
+        ],
+        vaultUnlocked: true,
+      }),
+    );
+
+    const rows = await db
+      .select()
+      .from(levelPassCheckpointEvents)
+      .where(eq(levelPassCheckpointEvents.playerProfileId, profile.id));
+    const diamondRow = rows.find((r) => r.checkpointLp === 1_185);
+    const vaultOnlyRow = rows.find((r) => r.checkpointLp === 2_000);
+
+    expect(diamondRow?.status).toBe('pending');
+    expect(diamondRow?.grantedAt).toBeNull();
+    expect(vaultOnlyRow?.status).toBe('granted');
+    expect(vaultOnlyRow?.grantedAt).not.toBeNull();
+  });
+
   it('does not create a Vault entitlement or badge when the Vault is not unlocked', async () => {
     const season = await seedActiveSeason();
     const profile = await seedProfile('100001');
@@ -497,7 +528,7 @@ describe.skipIf(!PG_AVAILABLE)('applyDecision', () => {
     expect(await db.select().from(badgeOwnerships)).toHaveLength(0);
   });
 
-  it('unlocks the Vault through the season end date and awards the Level Pass Completed badge when it is defined', async () => {
+  it('unlocks the Vault permanently (no expiry) and awards the Level Pass Completed badge when it is defined', async () => {
     const season = await seedActiveSeason();
     const profile = await seedProfile('100001');
     const order = await placeOrder('100001');
@@ -514,7 +545,7 @@ describe.skipIf(!PG_AVAILABLE)('applyDecision', () => {
     );
 
     const [entitlement] = await db.select().from(vaultEntitlements);
-    expect(entitlement).toMatchObject({ seasonId: season.id, playerProfileId: profile.id, status: 'active', expiresAt: season.endsAt });
+    expect(entitlement).toMatchObject({ seasonId: season.id, playerProfileId: profile.id, status: 'permanent', expiresAt: null });
 
     const [ownership] = await db.select().from(badgeOwnerships);
     expect(ownership).toMatchObject({ playerProfileId: profile.id, badgeDefinitionId: badge!.id, seasonId: season.id, source: 'automatic' });

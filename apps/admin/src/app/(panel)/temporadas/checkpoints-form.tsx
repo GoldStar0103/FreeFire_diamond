@@ -109,7 +109,11 @@ export function CheckpointsForm({
                   ))}
                 </div>
                 {row.recipe.length === 0 ? (
-                  <p className="hint">Sin receta — esta recompensa no podrá entregarse.</p>
+                  <p className="hint">
+                    {Number(row.rewardDiamonds) === 0
+                      ? 'Sin diamantes — este checkpoint solo desbloquea La Bóveda.'
+                      : 'Sin receta — esta recompensa no podrá entregarse.'}
+                  </p>
                 ) : (
                   <ol className="recipe">
                     {row.recipe.map((d, ri) => (

@@ -230,6 +230,21 @@ describe.skipIf(!PG_AVAILABLE)('listAdminCustomers', () => {
 
     expect((await listAdminCustomers(db))[0]?.vaultActive).toBe(false);
   });
+
+  it('still flags a permanent Vault granted in an EARLIER season than the one being viewed', async () => {
+    const seasonA = await seedSeason(1);
+    const ana = await seedPlayer('100001', { seasonId: seasonA.id });
+    await db.insert(vaultEntitlements).values({
+      seasonId: seasonA.id,
+      playerProfileId: ana.id,
+      status: 'permanent',
+      expiresAt: null,
+    });
+    const seasonB = await seedSeason(2);
+
+    const rows = await listAdminCustomers(db, { seasonId: seasonB.id });
+    expect(rows[0]?.vaultActive).toBe(true);
+  });
 });
 
 describe.skipIf(!PG_AVAILABLE)('getAdminCustomerDetail', () => {
@@ -362,6 +377,22 @@ describe.skipIf(!PG_AVAILABLE)('getAdminCustomerDetail', () => {
     expect(detail?.season?.rank).toBe(1);
     expect(detail?.season?.vault.active).toBe(true);
     expect(detail?.season?.vault.expiresAt).not.toBeNull();
+  });
+
+  it('reports a permanent Vault, with no expiry, even when viewing a LATER season than the one it was granted in', async () => {
+    const seasonA = await seedSeason(1);
+    const ana = await seedPlayer('100001', { seasonId: seasonA.id });
+    await db.insert(vaultEntitlements).values({
+      seasonId: seasonA.id,
+      playerProfileId: ana.id,
+      status: 'permanent',
+      expiresAt: null,
+    });
+    const seasonB = await seedSeason(2);
+
+    const detail = await getAdminCustomerDetail(db, ana.id, seasonB.id);
+
+    expect(detail?.season?.vault).toMatchObject({ active: true, permanent: true, expiresAt: null });
   });
 
   it('can be asked for a past season instead of the current one', async () => {
