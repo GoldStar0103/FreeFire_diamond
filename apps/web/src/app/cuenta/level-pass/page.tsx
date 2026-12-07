@@ -81,7 +81,14 @@ export default async function LevelPassPage() {
   const { season } = overview;
   const sorted = overview.checkpoints;
   const finalCheckpoint = sorted.at(-1);
-  const nextCheckpoint = sorted.find((c) => !c.reached);
+  // A permanent Vault holder never needs to re-reach the Vault-only final
+  // checkpoint again — it grants nothing new to them (they already have it
+  // for life, see overview.vault.permanent). Skipping it here is what makes
+  // the pass read as "complete" once they clear the last diamond checkpoint,
+  // instead of dangling on a checkpoint that can't give them anything.
+  const nextCheckpoint = sorted.find(
+    (c) => !c.reached && !(overview.vault.permanent && c.lp === finalCheckpoint?.lp),
+  );
   const days = daysRemaining(season.endsAt);
   const prevThreshold = (() => {
     const idx = sorted.findIndex((c) => c.lp === nextCheckpoint?.lp);
@@ -169,7 +176,9 @@ export default async function LevelPassPage() {
           {sorted.map((cp) => {
             const isCurrent = !cp.reached && cp.lp === nextCheckpoint?.lp;
             const isFinal = finalCheckpoint?.lp === cp.lp;
-            const done = cp.status === 'granted' || cp.status === 'pending';
+            // Already theirs from a past season — don't show it as locked/to-do.
+            const ownedFromBefore = isFinal && overview.vault.permanent && !cp.reached;
+            const done = cp.status === 'granted' || cp.status === 'pending' || ownedFromBefore;
             const cls = [isCurrent && 'sig', isFinal && 'fin', done && 'done'].filter(Boolean).join(' ');
             const label = cp.status === 'granted'
               ? 'Reclamada'
@@ -177,9 +186,11 @@ export default async function LevelPassPage() {
                 ? 'En camino'
                 : cp.status === 'reversed'
                   ? 'No disponible'
-                  : isCurrent
-                    ? 'Siguiente'
-                    : 'Bloqueada';
+                  : ownedFromBefore
+                    ? 'Ya es tuya de por vida'
+                    : isCurrent
+                      ? 'Siguiente'
+                      : 'Bloqueada';
 
             return (
               <li key={cp.lp} className={`nodo ${cls}`}>
