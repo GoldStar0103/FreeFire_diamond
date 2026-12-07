@@ -14,6 +14,7 @@
         "studio": "drizzle-kit studio",
         "seed": "tsx src/seed.ts",
         "backfill:permanent-vault": "tsx src/backfill-permanent-vault.ts",
+        "add-vault-checkpoint": "tsx src/add-vault-checkpoint.ts",
         "typecheck": "tsc --noEmit",
         "test": "vitest run"
     },
