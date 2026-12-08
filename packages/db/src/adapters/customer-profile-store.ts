@@ -21,6 +21,7 @@ import {
   playerProfiles,
   seasonPlayerStats,
   seasons,
+  ticketTransactions,
   vaultEntitlements,
   vaultOffers,
   combos,
@@ -283,6 +284,7 @@ export interface MyOrderRow {
   status: string;
   createdAt: Date;
   lpEarned: number | null;
+  ticketsEarned: number | null;
 }
 
 export async function listMyOrders(
@@ -304,9 +306,14 @@ export async function listMyOrders(
       status: orders.status,
       createdAt: orders.createdAt,
       lpEarned: levelPassLpTransactions.awardedLp,
+      ticketsEarned: ticketTransactions.amount,
     })
     .from(orders)
     .leftJoin(levelPassLpTransactions, eq(levelPassLpTransactions.orderId, orders.id))
+    .leftJoin(
+      ticketTransactions,
+      and(eq(ticketTransactions.orderId, orders.id), eq(ticketTransactions.type, 'purchase')),
+    )
     .where(filter)
     .orderBy(desc(orders.createdAt))
     .limit(limit);
@@ -321,6 +328,7 @@ export async function listMyOrders(
       status: r.status,
       createdAt: r.createdAt,
       lpEarned: r.lpEarned,
+      ticketsEarned: r.ticketsEarned,
     };
   });
 }

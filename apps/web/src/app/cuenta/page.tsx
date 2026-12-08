@@ -351,6 +351,9 @@ export default async function CuentaPage() {
                 <div className="monto">{mxn(o.priceMxnCents)}</div>
                 <span className="est">{ORDER_STATUS_LABELS[o.status] ?? o.status}</span>
                 {o.lpEarned !== null && <span className="lp">+{o.lpEarned} LP</span>}
+                {o.ticketsEarned !== null && o.ticketsEarned > 0 && (
+                  <span className="lp">+{o.ticketsEarned} 🎟️</span>
+                )}
               </div>
               <span className="arw">→</span>
             </Link>

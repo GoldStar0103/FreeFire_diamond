@@ -17,6 +17,7 @@ import {
   playerProfiles,
   seasonPlayerStats,
   seasons,
+  ticketTransactions,
   vaultEntitlements,
   vaultOffers,
 } from '../schema.js';
@@ -278,7 +279,24 @@ describe.skipIf(!PG_AVAILABLE)('listMyOrders', () => {
       playerId: '100001',
       comboName: 'Combo Uno',
       lpEarned: null,
+      ticketsEarned: null,
     });
+  });
+
+  it('includes Golden Tickets earned alongside LP', async () => {
+    const p = await seedProfile('100002', 'p100002@test.levelup');
+    const [campaign] = await db.insert(campaigns).values({ key: 'c2', name: 'C2' }).returning();
+    const [combo] = await db.insert(combos).values({ campaignId: campaign!.id, key: 'combo2', name: 'Combo Dos', priceMxnCents: 10_000, advertisedDiamonds: 100, active: true }).returning();
+    const [order] = await db.insert(orders).values({
+      orderNumber: 'LU-2', playerId: '100002', playerProfileId: p.id, comboId: combo!.id, comboKey: 'combo2',
+      comboSnapshot: { name: 'Combo Dos' }, priceMxnCents: 10_000, status: 'completed',
+    }).returning();
+    await db.insert(ticketTransactions).values({
+      playerProfileId: p.id, type: 'purchase', amount: 10, resultingBalance: 10, orderId: order!.id,
+    });
+
+    const list = await listMyOrders(db, '100002');
+    expect(list[0]).toMatchObject({ orderNumber: 'LU-2', ticketsEarned: 10 });
   });
 });
 
