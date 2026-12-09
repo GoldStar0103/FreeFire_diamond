@@ -2,9 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import { Outfit } from 'next/font/google';
 import { facebookDomainVerification, googleSiteVerification } from '../lib/google-verification';
 import { siteOrigin } from '../lib/site';
-import { metaPixelId, tiktokPixelId } from '../lib/pixel-ids';
+import { googleAdsTagId, metaPixelId, tiktokPixelId } from '../lib/pixel-ids';
 import { MetaPixel } from './meta-pixel';
 import { TikTokPixel } from './tiktok-pixel';
+import { GoogleAdsTag } from './google-ads-tag';
 import { AppBg } from './app-bg';
 import { BottomNav } from './bottom-nav';
 import { SiteFooter } from './site-footer';
@@ -93,6 +94,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   // see lib/pixel-ids.ts for why that check is a security boundary.
   const metaId = metaPixelId();
   const tiktokId = tiktokPixelId();
+  const googleAdsId = googleAdsTagId();
   const channelUrl = whatsappChannelUrl();
 
   return (
@@ -103,6 +105,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <StaleDeployRecovery />
         {metaId && <MetaPixel pixelId={metaId} />}
         {tiktokId && <TikTokPixel pixelId={tiktokId} />}
+        {googleAdsId && <GoogleAdsTag tagId={googleAdsId} />}
         {channelUrl && <WhatsappChannelPopup channelUrl={channelUrl} />}
         {children}
         <SiteFooter />

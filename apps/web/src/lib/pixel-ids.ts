@@ -33,3 +33,24 @@ export function tiktokPixelId(raw: string | undefined = process.env.TIKTOK_PIXEL
   const value = raw?.trim() ?? '';
   return /^[A-Z0-9]{16,32}$/.test(value) ? value : null;
 }
+
+/**
+ * The container id for Google's unified "Google tag" — `GTM-` followed by
+ * letters/digits, as Google Ads' own "install manually" screen shows it.
+ */
+export function googleAdsTagId(raw: string | undefined = process.env.GOOGLE_ADS_TAG_ID): string | null {
+  const value = raw?.trim() ?? '';
+  return /^GTM-[A-Z0-9]{4,12}$/.test(value) ? value : null;
+}
+
+/**
+ * The `send_to` value for a specific conversion action, e.g.
+ * `AW-18623944390/EcDMCObLrcgdEMaty7BF` — exactly the string Google Ads'
+ * conversion event snippet shows next to `'send_to':`.
+ */
+export function googleAdsConversionSendTo(
+  raw: string | undefined = process.env.GOOGLE_ADS_CONVERSION_SEND_TO,
+): string | null {
+  const value = raw?.trim() ?? '';
+  return /^AW-\d{5,15}\/[A-Za-z0-9_-]{6,40}$/.test(value) ? value : null;
+}

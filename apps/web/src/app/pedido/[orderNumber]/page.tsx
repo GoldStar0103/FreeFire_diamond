@@ -18,6 +18,7 @@ import { VipGroupPopup } from './vip-group-popup';
 import { diamonds, mxn } from '../../../lib/format';
 import { vipGroupUrl } from '../../../lib/vip';
 import { supportUrl } from '../../../lib/support';
+import { googleAdsConversionSendTo } from '../../../lib/pixel-ids';
 import { SiteHeader } from '../../site-header';
 
 export const dynamic = 'force-dynamic';
@@ -396,6 +397,7 @@ export default async function OrderPage({
           itemSku={order.item?.sku ?? null}
           playerId={order.playerId}
           whatsapp={order.contactWhatsapp}
+          googleAdsSendTo={googleAdsConversionSendTo()}
         />
       )}
 

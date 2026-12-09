@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { setPixelUserData, trackPixel } from '../../../lib/pixel';
+import { setPixelUserData, trackGoogleAdsPurchase, trackPixel } from '../../../lib/pixel';
 
 /**
  * Re-render the page from the server every few seconds while something is
@@ -43,6 +43,7 @@ export function PurchasePixel({
   itemSku,
   playerId,
   whatsapp,
+  googleAdsSendTo,
 }: {
   orderNumber: string;
   eventId: string;
@@ -52,6 +53,8 @@ export function PurchasePixel({
   itemSku?: string | null;
   playerId: string;
   whatsapp: string | null;
+  /** Google Ads' `send_to` for the purchase conversion action, or null when unconfigured. */
+  googleAdsSendTo?: string | null;
 }) {
   useEffect(() => {
     const key = `lu:purchase:${orderNumber}`;
@@ -73,6 +76,7 @@ export function PurchasePixel({
       },
       eventId,
     );
-  }, [orderNumber, eventId, value, comboKey, itemSku, playerId, whatsapp]);
+    if (googleAdsSendTo) trackGoogleAdsPurchase(googleAdsSendTo, value, orderNumber);
+  }, [orderNumber, eventId, value, comboKey, itemSku, playerId, whatsapp, googleAdsSendTo]);
   return null;
 }

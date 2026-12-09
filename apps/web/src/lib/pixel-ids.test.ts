@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { metaPixelId, tiktokPixelId } from './pixel-ids.js';
+import { googleAdsConversionSendTo, googleAdsTagId, metaPixelId, tiktokPixelId } from './pixel-ids.js';
 
 /**
  * Both values are interpolated into inline scripts on every storefront page.
@@ -68,5 +68,51 @@ describe('tiktokPixelId', () => {
 
   it.each(INJECTIONS)('never lets %p through', (value) => {
     expect(tiktokPixelId(value)).toBeNull();
+  });
+});
+
+describe('googleAdsTagId', () => {
+  it('accepts the container id as Google Ads shows it', () => {
+    expect(googleAdsTagId('GTM-WDW694T4')).toBe('GTM-WDW694T4');
+  });
+
+  it('trims what gets pasted around it', () => {
+    expect(googleAdsTagId('  GTM-WDW694T4\n')).toBe('GTM-WDW694T4');
+  });
+
+  it.each([undefined, '', '   ', 'GTM-', 'WDW694T4', 'gtm-wdw694t4', 'GTM-ab'])(
+    'treats %p as unset',
+    (value) => {
+      expect(googleAdsTagId(value)).toBeNull();
+    },
+  );
+
+  it.each(INJECTIONS)('never lets %p through', (value) => {
+    expect(googleAdsTagId(value)).toBeNull();
+  });
+});
+
+describe('googleAdsConversionSendTo', () => {
+  it('accepts the send_to value as the conversion event snippet shows it', () => {
+    expect(googleAdsConversionSendTo('AW-18623944390/EcDMCObLrcgdEMaty7BF')).toBe(
+      'AW-18623944390/EcDMCObLrcgdEMaty7BF',
+    );
+  });
+
+  it('trims what gets pasted around it', () => {
+    expect(googleAdsConversionSendTo('  AW-18623944390/EcDMCObLrcgdEMaty7BF\n')).toBe(
+      'AW-18623944390/EcDMCObLrcgdEMaty7BF',
+    );
+  });
+
+  it.each([undefined, '', '   ', 'AW-18623944390', 'EcDMCObLrcgdEMaty7BF', 'AW-abc/EcDMCObLrcgdEMaty7BF'])(
+    'treats %p as unset',
+    (value) => {
+      expect(googleAdsConversionSendTo(value)).toBeNull();
+    },
+  );
+
+  it.each(INJECTIONS)('never lets %p through', (value) => {
+    expect(googleAdsConversionSendTo(value)).toBeNull();
   });
 });

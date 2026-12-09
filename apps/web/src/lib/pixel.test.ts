@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setPixelUserData, tiktokEvent, trackPixel, type PixelEvent } from './pixel.js';
+import { setPixelUserData, tiktokEvent, trackGoogleAdsPurchase, trackPixel, type PixelEvent } from './pixel.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -133,6 +133,40 @@ describe('trackPixel', () => {
     });
     expect(() => trackPixel('AddPaymentInfo', params)).not.toThrow();
     expect(fbq).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('trackGoogleAdsPurchase', () => {
+  it('is a silent no-op with no window at all, as during server rendering', () => {
+    expect(() => trackGoogleAdsPurchase('AW-123/label', 180, 'LU-1')).not.toThrow();
+  });
+
+  it('is a silent no-op when gtag is not loaded', () => {
+    vi.stubGlobal('window', {});
+    expect(() => trackGoogleAdsPurchase('AW-123/label', 180, 'LU-1')).not.toThrow();
+  });
+
+  it('fires the conversion event with the real order amount and order number', () => {
+    const gtag = vi.fn();
+    vi.stubGlobal('window', { gtag });
+
+    trackGoogleAdsPurchase('AW-18623944390/EcDMCObLrcgdEMaty7BF', 180, 'LU-1042');
+
+    expect(gtag).toHaveBeenCalledWith('event', 'conversion', {
+      send_to: 'AW-18623944390/EcDMCObLrcgdEMaty7BF',
+      value: 180,
+      currency: 'MXN',
+      transaction_id: 'LU-1042',
+    });
+  });
+
+  it('does not throw when gtag itself throws', () => {
+    vi.stubGlobal('window', {
+      gtag: () => {
+        throw new Error('gtm.js blew up');
+      },
+    });
+    expect(() => trackGoogleAdsPurchase('AW-123/label', 180, 'LU-1')).not.toThrow();
   });
 });
 

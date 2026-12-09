@@ -29,6 +29,7 @@ declare global {
   interface Window {
     fbq?: Fbq;
     ttq?: Ttq;
+    gtag?: (...args: unknown[]) => void;
   }
 }
 
@@ -121,6 +122,26 @@ export function trackPixel(event: PixelEvent, params: PixelParams = {}, eventId?
     if (ttq) ttq.track(...tiktokEvent(event, params, eventId));
   } catch {
     // Likewise.
+  }
+}
+
+/**
+ * Google Ads' own conversion event — `transaction_id` is the order number, so
+ * a duplicate report (the gateway webhook retried, the customer refreshed the
+ * page) is deduplicated by Google Ads itself even if the caller's own
+ * once-per-order guard ever failed. `sendTo` is the exact `'AW-.../label'`
+ * string Google Ads' conversion event snippet shows next to `send_to`.
+ */
+export function trackGoogleAdsPurchase(sendTo: string, value: number, transactionId: string): void {
+  try {
+    window.gtag?.('event', 'conversion', {
+      send_to: sendTo,
+      value,
+      currency: 'MXN',
+      transaction_id: transactionId,
+    });
+  } catch {
+    // Deliberately silent — see trackPixel's own comment.
   }
 }
 
