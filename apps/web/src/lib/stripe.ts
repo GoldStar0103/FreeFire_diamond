@@ -63,6 +63,19 @@ export function getStripe(): StripeGateway | null {
 }
 
 /**
+ * Off stops new Stripe card checkouts while leaving the gateway itself fully
+ * live. Deliberately separate from unsetting `STRIPE_SECRET_KEY` — a payment
+ * already in flight when this flips must still confirm correctly, and both
+ * the webhook and the "customer lands back on their order page" check (see
+ * this file's own doc comment) call `getStripe()` directly, so the gateway
+ * can't simply disappear. This only gates whether a *new* checkout offers
+ * the button. Stripe's OXXO/SPEI (separately flagged) are unaffected.
+ */
+export function stripeCardAcceptingNewOrders(): boolean {
+  return !flag(process.env.STRIPE_CARD_DISABLED);
+}
+
+/**
  * How long past the session's own expiry our payment row waits before the
  * sweep retires it.
  *

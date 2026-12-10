@@ -5,6 +5,7 @@ import { getDb } from '../../../lib/server';
 import { mxn } from '../../../lib/format';
 import { getMercadoPago } from '../../../lib/mercadopago';
 import { getMercadoPagoEmbedded } from '../../../lib/mercadopago-embedded';
+import { stripeCardAcceptingNewOrders } from '../../../lib/stripe';
 import { SiteHeader } from '../../site-header';
 import { CheckoutArticulo } from './checkout-articulo';
 
@@ -57,6 +58,7 @@ export default async function ComprarArticuloPage({
         mercadoPagoSpeiEmbeddedEnabled={mercadoPagoEmbedded?.supportedMethods.includes('spei') ?? false}
         mercadoPagoPublicKey={process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY ?? null}
         stripePublishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
+        stripeCardEnabled={stripeCardAcceptingNewOrders()}
       />
     </main>
   );

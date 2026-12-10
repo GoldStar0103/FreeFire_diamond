@@ -10,7 +10,7 @@ import {
 } from '@levelup/db';
 import { getDb } from '../../../lib/server';
 import { getCustomerSession } from '../../../lib/customer-session';
-import { applyStripeReport, getStripe, STRIPE } from '../../../lib/stripe';
+import { applyStripeReport, getStripe, stripeCardAcceptingNewOrders, STRIPE } from '../../../lib/stripe';
 import { getMercadoPago } from '../../../lib/mercadopago';
 import { getMercadoPagoEmbedded } from '../../../lib/mercadopago-embedded';
 import { diamonds, mxn } from '../../../lib/format';
@@ -186,7 +186,7 @@ export default async function BuyPage({
           vaultOfferId={vaultPriceMxnCents !== null ? (oferta ?? null) : null}
           publicPrice={vaultPriceMxnCents !== null ? mxn(combo.priceMxnCents) : null}
           payTo={payTo}
-          cardEnabled={stripe !== null && methodsEnabled.card}
+          cardEnabled={stripe !== null && methodsEnabled.card && stripeCardAcceptingNewOrders()}
           stripePublishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? null}
           cardIncludesOxxo={stripe?.supportedMethods.includes('oxxo') ?? false}
           cardIncludesSpei={stripe?.supportedMethods.includes('spei') ?? false}

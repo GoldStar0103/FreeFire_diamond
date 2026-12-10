@@ -53,6 +53,8 @@ interface Props {
   mercadoPagoPublicKey: string | null;
   /** Stripe's publishable (non-secret) key for the Payment Element — see the combo checkout's own prop. */
   stripePublishableKey: string | null;
+  /** Off hides the Stripe card button here too — see `stripeCardAcceptingNewOrders` in lib/stripe.ts. */
+  stripeCardEnabled: boolean;
 }
 
 const REGION_LABEL: Record<string, string> = { US: 'Estados Unidos', SAC: 'Sudamérica' };
@@ -78,6 +80,7 @@ export function CheckoutArticulo({
   mercadoPagoSpeiEmbeddedEnabled,
   mercadoPagoPublicKey,
   stripePublishableKey,
+  stripeCardEnabled,
 }: Props) {
   const [step, setStep] = useState<Step>('datos');
   const [validation, validateAction, validating] = useActionState<ValidateState, FormData>(
@@ -135,7 +138,7 @@ export function CheckoutArticulo({
   // Stripe refuses any card charge under $10 MXN outright (its own hard
   // floor, confirmed in production) — below that, Stripe isn't a real choice
   // regardless of whether it's configured.
-  const stripeCardAllowed = totalMxnCents >= STRIPE_MIN_CARD_CENTS;
+  const stripeCardAllowed = stripeCardEnabled && totalMxnCents >= STRIPE_MIN_CARD_CENTS;
   // SPEI added 2026-11-27 (Jose's own ask) — a third, explicit option next to
   // the two card ones, same Mercado Pago embedded gateway the combo checkout
   // already uses for it.
