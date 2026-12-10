@@ -145,6 +145,70 @@ export function paymentState(payment: MpPayment): ChargeState {
   return 'pending';
 }
 
+/** What reducing every payment sharing one `external_reference` comes down to. */
+interface PaymentSummary {
+  state: ChargeState;
+  amountReceivedCents: number | null;
+  paidAt: Date | null;
+  reference: string | null;
+}
+
+/**
+ * Reduces every Payment sharing one `external_reference` (our order number)
+ * to a single outcome. Almost always exactly one payment comes back — this
+ * only matters when Mercado Pago's own "medios combinados" splits a single
+ * Checkout Pro purchase across two payment instruments (confirmed in
+ * production, 2026-12-10: a card plus the payer's own Mercado Crédito line).
+ * Each instrument is its own separate Payment object, so reading any one
+ * leg's `transaction_amount` alone undercounts the order and wrongly looks
+ * like a short payment — the sum of every *approved* leg is the only honest
+ * total, and it naturally completes itself the moment the slower leg
+ * (Mercado Crédito takes noticeably longer to settle than a card) finishes
+ * approving too.
+ *
+ * Deliberately shallow on refunds: once a leg is approved it counts, even if
+ * another leg of the same split later settles differently, and a leg that
+ * is later refunded simply stops counting toward the sum next time this
+ * runs rather than surfacing its own distinct 'refunded' event while a
+ * sibling leg is still approved. Not handled, not guessed past: this hasn't
+ * come up, and by the time any refund could arrive the order this matters
+ * for has already been fulfilled.
+ */
+function summarizePayments(payments: readonly MpPayment[]): PaymentSummary {
+  if (payments.length === 0) {
+    return { state: 'pending', amountReceivedCents: null, paidAt: null, reference: null };
+  }
+
+  const approved = payments.filter((p) => p.status === 'approved');
+  if (approved.length > 0) {
+    const amountReceivedCents = approved.reduce(
+      (sum, p) => sum + (p.transaction_amount != null ? Math.round(p.transaction_amount * 100) : 0),
+      0,
+    );
+    const paidAt = approved.reduce<Date | null>((latest, p) => {
+      if (!p.date_approved) return latest;
+      const d = new Date(p.date_approved);
+      return !latest || d > latest ? d : latest;
+    }, null);
+    return {
+      state: 'paid',
+      amountReceivedCents,
+      paidAt,
+      reference: approved.map((p) => String(p.id)).join(','),
+    };
+  }
+
+  // No leg has settled yet — fall back to the most recent payment's own
+  // state (pending/failed/refunded), exactly as if there were only ever one.
+  const primary = payments[0]!;
+  return {
+    state: paymentState(primary),
+    amountReceivedCents: null,
+    paidAt: primary.date_approved ? new Date(primary.date_approved) : null,
+    reference: String(primary.id),
+  };
+}
+
 /**
  * `x-signature: ts=…,v1=…` plus the `x-request-id` header and the payment id
  * from the body — Mercado Pago signs a manifest of those three, never the
@@ -315,43 +379,46 @@ export class MercadoPagoGateway implements PaymentGateway {
       throw err;
     }
 
+    // Re-sum every payment sharing this one's `external_reference` rather
+    // than trusting this single leg's own amount — see `summarizePayments`'s
+    // own doc comment for why. Falls back to just this payment when it was
+    // never tied to an order at all (nothing to search for).
+    const legs = payment.external_reference
+      ? await this.findPaymentsByExternalReference(payment.external_reference)
+      : [payment];
+    const summary = summarizePayments(legs);
+
     const event: PaymentEvent = {
       eventId: notificationId,
       type: body.action ?? 'payment.updated',
       gatewayChargeId: payment.external_reference ?? null,
-      state: paymentState(payment),
-      amountReceivedCents:
-        paymentState(payment) === 'paid' && payment.transaction_amount != null
-          ? Math.round(payment.transaction_amount * 100)
-          : null,
-      reference: String(payment.id),
+      state: summary.state,
+      amountReceivedCents: summary.amountReceivedCents,
+      reference: summary.reference,
       occurredAt: payment.date_approved ? new Date(payment.date_approved) : new Date(this.now()),
-      raw: { webhook: body, payment },
+      raw: { webhook: body, payment, legs },
     };
     return { ok: true, event };
   }
 
   async getCharge(gatewayChargeId: string): Promise<ChargeSnapshot | null> {
-    let payment: MpPayment | null;
+    let payments: MpPayment[];
     try {
-      payment = await this.findPaymentByExternalReference(gatewayChargeId);
+      payments = await this.findPaymentsByExternalReference(gatewayChargeId);
     } catch (err) {
       if (err instanceof MpNotFound) return null;
       throw err;
     }
-    if (!payment) return null;
+    if (payments.length === 0) return null;
 
-    const state = paymentState(payment);
+    const summary = summarizePayments(payments);
     return {
       gatewayChargeId,
-      state,
-      amountReceivedCents:
-        state === 'paid' && payment.transaction_amount != null
-          ? Math.round(payment.transaction_amount * 100)
-          : null,
-      paidAt: payment.date_approved ? new Date(payment.date_approved) : null,
-      reference: String(payment.id),
-      voucherUrl: payment.transaction_details?.external_resource_url ?? null,
+      state: summary.state,
+      amountReceivedCents: summary.amountReceivedCents,
+      paidAt: summary.paidAt,
+      reference: summary.reference,
+      voucherUrl: payments[0]?.transaction_details?.external_resource_url ?? null,
     };
   }
 
@@ -379,12 +446,22 @@ export class MercadoPagoGateway implements PaymentGateway {
       throw err;
     }
 
-    const state = paymentState(payment);
+    // Same re-sum as `getCharge`/`verifyWebhook` — a customer (or the admin
+    // relink tool) may hand back just one leg of a "medios combinados" split
+    // payment. `paymentId`/`orderNumber` below still answer plainly whether
+    // THIS exact id is real and which order it names; `amountReceivedCents`/
+    // `state` answer the order's true total, which is what approving it
+    // actually needs.
+    const legs = payment.external_reference
+      ? await this.findPaymentsByExternalReference(payment.external_reference)
+      : [payment];
+    const summary = summarizePayments(legs);
+
     return {
       paymentId: String(payment.id),
-      state,
-      amountReceivedCents: state === 'paid' && payment.transaction_amount != null ? Math.round(payment.transaction_amount * 100) : null,
-      paidAt: payment.date_approved ? new Date(payment.date_approved) : null,
+      state: summary.state,
+      amountReceivedCents: summary.amountReceivedCents,
+      paidAt: summary.paidAt,
       orderNumber: payment.external_reference ?? null,
       voucherUrl: payment.transaction_details?.external_resource_url ?? null,
     };
@@ -396,14 +473,17 @@ export class MercadoPagoGateway implements PaymentGateway {
    * moment it is created and is not itself searchable by payment status; the
    * Payment that eventually gets made against it is. Search rather than a
    * direct lookup because the Payment's own id is only known once it exists,
-   * which is exactly the thing being asked for here.
+   * which is exactly the thing being asked for here. Returns every payment
+   * found, newest first — almost always exactly one, but a "medios
+   * combinados" split order has two (see `summarizePayments`), and picking
+   * only the newest would silently drop the other leg's money.
    */
-  private async findPaymentByExternalReference(orderNumber: string): Promise<MpPayment | null> {
+  private async findPaymentsByExternalReference(orderNumber: string): Promise<MpPayment[]> {
     const result = await this.request<{ results: MpPayment[] }>(
       'GET',
       `/v1/payments/search?external_reference=${encodeURIComponent(orderNumber)}&sort=date_created&criteria=desc`,
     );
-    return result.results[0] ?? null;
+    return result.results;
   }
 
   private async request<T>(

@@ -198,11 +198,10 @@ function webhookBody(paymentId: string, action = 'payment.updated', notification
 
 describe('verifyWebhook', () => {
   it('reads an approved payment as paid, with the amount and order number', async () => {
+    const payment = { id: 'pay_1', status: 'approved', transaction_amount: 18, external_reference: 'LU-260924-AB12' };
     const { impl } = fakeFetch([
-      {
-        status: 200,
-        body: { id: 'pay_1', status: 'approved', transaction_amount: 18, external_reference: 'LU-260924-AB12' },
-      },
+      { status: 200, body: payment },
+      { status: 200, body: { results: [payment] } },
     ]);
     const body = webhookBody('pay_1');
     const result = await gateway(impl).verifyWebhook(body, {
@@ -217,7 +216,11 @@ describe('verifyWebhook', () => {
   });
 
   it('reads a pending OXXO ticket as pending — a ticket is not money', async () => {
-    const { impl } = fakeFetch([{ status: 200, body: { id: 'pay_1', status: 'pending', external_reference: 'LU-1' } }]);
+    const payment = { id: 'pay_1', status: 'pending', external_reference: 'LU-1' };
+    const { impl } = fakeFetch([
+      { status: 200, body: payment },
+      { status: 200, body: { results: [payment] } },
+    ]);
     const body = webhookBody('pay_1');
     const result = await gateway(impl).verifyWebhook(body, {
       'x-signature': signMp('pay_1', 'req_1', 1000),
@@ -227,7 +230,11 @@ describe('verifyWebhook', () => {
   });
 
   it.each(['rejected', 'cancelled'] as const)('reads a %s payment as failed', async (status) => {
-    const { impl } = fakeFetch([{ status: 200, body: { id: 'pay_1', status, external_reference: 'LU-1' } }]);
+    const payment = { id: 'pay_1', status, external_reference: 'LU-1' };
+    const { impl } = fakeFetch([
+      { status: 200, body: payment },
+      { status: 200, body: { results: [payment] } },
+    ]);
     const result = await gateway(impl).verifyWebhook(webhookBody('pay_1'), {
       'x-signature': signMp('pay_1', 'req_1', 1000),
       'x-request-id': 'req_1',
@@ -236,7 +243,11 @@ describe('verifyWebhook', () => {
   });
 
   it.each(['refunded', 'charged_back'] as const)('reads a %s payment as refunded', async (status) => {
-    const { impl } = fakeFetch([{ status: 200, body: { id: 'pay_1', status, external_reference: 'LU-1' } }]);
+    const payment = { id: 'pay_1', status, external_reference: 'LU-1' };
+    const { impl } = fakeFetch([
+      { status: 200, body: payment },
+      { status: 200, body: { results: [payment] } },
+    ]);
     const result = await gateway(impl).verifyWebhook(webhookBody('pay_1'), {
       'x-signature': signMp('pay_1', 'req_1', 1000),
       'x-request-id': 'req_1',
@@ -281,13 +292,21 @@ describe('verifyWebhook', () => {
   });
 
   it('uses the notification\'s own id for eventId, not payment+action — a single payment fires "payment.updated" more than once as it moves from pending to approved, and deduping on payment+action would silently drop the real settlement as a duplicate of the earlier pending report', async () => {
-    const { impl: impl1 } = fakeFetch([{ status: 200, body: { id: 'pay_1', status: 'pending', external_reference: 'LU-1' } }]);
+    const pendingPayment = { id: 'pay_1', status: 'pending', external_reference: 'LU-1' };
+    const { impl: impl1 } = fakeFetch([
+      { status: 200, body: pendingPayment },
+      { status: 200, body: { results: [pendingPayment] } },
+    ]);
     const pendingResult = await gateway(impl1).verifyWebhook(webhookBody('pay_1', 'payment.updated', 111), {
       'x-signature': signMp('pay_1', 'req_1', 1000),
       'x-request-id': 'req_1',
     });
 
-    const { impl: impl2 } = fakeFetch([{ status: 200, body: { id: 'pay_1', status: 'approved', external_reference: 'LU-1' } }]);
+    const approvedPayment = { id: 'pay_1', status: 'approved', external_reference: 'LU-1' };
+    const { impl: impl2 } = fakeFetch([
+      { status: 200, body: approvedPayment },
+      { status: 200, body: { results: [approvedPayment] } },
+    ]);
     const approvedResult = await gateway(impl2).verifyWebhook(webhookBody('pay_1', 'payment.updated', 222), {
       'x-signature': signMp('pay_1', 'req_2', 2000),
       'x-request-id': 'req_2',
@@ -347,6 +366,51 @@ describe('getCharge', () => {
     const { impl } = fakeFetch([{ status: 200, body: { results: [] } }]);
     expect(await gateway(impl).getCharge('LU-nope')).toBeNull();
   });
+
+  it('sums every approved leg of a "medios combinados" split payment instead of reporting just one', async () => {
+    // Real bug, production 2026-12-10: a customer split one $1,400 MXN
+    // Checkout Pro purchase across a card ($400) and their own Mercado
+    // Crédito line ($1,000) — Mercado Pago settles that as two separate
+    // Payment objects sharing one `external_reference`. Reading only the
+    // most recent one (the old `results[0]`) reported $400 total and
+    // wrongly flagged the order as a short payment.
+    const { impl } = fakeFetch([
+      {
+        status: 200,
+        body: {
+          results: [
+            { id: 'pay_2', status: 'approved', transaction_amount: 1000, date_approved: '2026-12-10T16:29:10.000Z' },
+            { id: 'pay_1', status: 'approved', transaction_amount: 400, date_approved: '2026-12-10T16:29:05.000Z' },
+          ],
+        },
+      },
+    ]);
+
+    const snapshot = await gateway(impl).getCharge('LU-261210-HH4E');
+    expect(snapshot).toMatchObject({
+      state: 'paid',
+      amountReceivedCents: 140_000,
+      reference: 'pay_2,pay_1',
+      paidAt: new Date('2026-12-10T16:29:10.000Z'),
+    });
+  });
+
+  it('counts only the legs actually approved so far, when a split payment\'s second leg is still settling', async () => {
+    const { impl } = fakeFetch([
+      {
+        status: 200,
+        body: {
+          results: [
+            { id: 'pay_2', status: 'in_process' },
+            { id: 'pay_1', status: 'approved', transaction_amount: 400, date_approved: '2026-12-10T16:29:05.000Z' },
+          ],
+        },
+      },
+    ]);
+
+    const snapshot = await gateway(impl).getCharge('LU-261210-HH4E');
+    expect(snapshot).toMatchObject({ state: 'paid', amountReceivedCents: 40_000, reference: 'pay_1' });
+  });
 });
 
 describe('gatewayChargeId round-trip', () => {
@@ -363,8 +427,15 @@ describe('gatewayChargeId round-trip', () => {
     ]);
     const created = await gateway(createImpl).createCharge(chargeInput);
 
+    const webhookPayment = {
+      id: 'pay_1',
+      status: 'approved',
+      transaction_amount: 18,
+      external_reference: chargeInput.orderNumber,
+    };
     const { impl: webhookImpl } = fakeFetch([
-      { status: 200, body: { id: 'pay_1', status: 'approved', transaction_amount: 18, external_reference: chargeInput.orderNumber } },
+      { status: 200, body: webhookPayment },
+      { status: 200, body: { results: [webhookPayment] } },
     ]);
     const webhookResult = await gateway(webhookImpl).verifyWebhook(webhookBody('pay_1'), {
       'x-signature': signMp('pay_1', 'req_1', 1000),
@@ -379,18 +450,17 @@ describe('gatewayChargeId round-trip', () => {
 
 describe('getPaymentById', () => {
   it('reports which order a raw payment reference actually belongs to', async () => {
+    const payment = {
+      id: 'pay_9',
+      status: 'approved',
+      transaction_amount: 85,
+      external_reference: 'LU-261015-M292',
+      date_approved: '2026-10-15T03:28:32.000Z',
+      transaction_details: { external_resource_url: 'https://www.mercadopago.com.mx/payments/pay_9/ticket' },
+    };
     const { impl, calls } = fakeFetch([
-      {
-        status: 200,
-        body: {
-          id: 'pay_9',
-          status: 'approved',
-          transaction_amount: 85,
-          external_reference: 'LU-261015-M292',
-          date_approved: '2026-10-15T03:28:32.000Z',
-          transaction_details: { external_resource_url: 'https://www.mercadopago.com.mx/payments/pay_9/ticket' },
-        },
-      },
+      { status: 200, body: payment },
+      { status: 200, body: { results: [payment] } },
     ]);
 
     const result = await gateway(impl).getPaymentById('pay_9');
@@ -403,6 +473,41 @@ describe('getPaymentById', () => {
       voucherUrl: 'https://www.mercadopago.com.mx/payments/pay_9/ticket',
     });
     expect(calls[0]?.url).toBe('https://api.mercadopago.com/v1/payments/pay_9');
+  });
+
+  it('reports the order\'s full split-payment total even when only one leg\'s id is pasted in', async () => {
+    // This is what broke the admin's "relink" tool in production, 2026-12-10:
+    // the customer's receipt only showed one payment id, which was just the
+    // card leg of a combined ($400 card + $1,000 Mercado Crédito) purchase.
+    // Pasting that id used to report back only $400, so `approvePayment`
+    // refused the relink as a short payment even though the full $1,400 had
+    // genuinely arrived.
+    const cardLeg = {
+      id: 'pay_1',
+      status: 'approved',
+      transaction_amount: 400,
+      external_reference: 'LU-261210-HH4E',
+      date_approved: '2026-12-10T16:29:05.000Z',
+    };
+    const creditLeg = {
+      id: 'pay_2',
+      status: 'approved',
+      transaction_amount: 1000,
+      external_reference: 'LU-261210-HH4E',
+      date_approved: '2026-12-10T16:29:10.000Z',
+    };
+    const { impl } = fakeFetch([
+      { status: 200, body: cardLeg },
+      { status: 200, body: { results: [creditLeg, cardLeg] } },
+    ]);
+
+    const result = await gateway(impl).getPaymentById('pay_1');
+    expect(result).toMatchObject({
+      paymentId: 'pay_1',
+      state: 'paid',
+      amountReceivedCents: 140_000,
+      orderNumber: 'LU-261210-HH4E',
+    });
   });
 
   it('returns null for a payment id Mercado Pago has never heard of', async () => {
