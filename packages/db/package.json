@@ -16,6 +16,7 @@
         "backfill:permanent-vault": "tsx src/backfill-permanent-vault.ts",
         "add-vault-checkpoint": "tsx src/add-vault-checkpoint.ts",
         "export-season-top10": "tsx src/export-season-top10.ts",
+        "debug-campaign-flyers": "tsx src/debug-campaign-flyers.ts",
         "typecheck": "tsc --noEmit",
         "test": "vitest run"
     },

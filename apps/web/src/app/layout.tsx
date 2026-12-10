@@ -11,6 +11,7 @@ import { BottomNav } from './bottom-nav';
 import { SiteFooter } from './site-footer';
 import { ViewportBack } from './viewport-back';
 import { StaleDeployRecovery } from './stale-deploy-recovery';
+import { BfcacheRefresh } from './bfcache-refresh';
 import { WhatsappChannelPopup } from './whatsapp-channel-popup';
 import { whatsappChannelUrl } from '../lib/whatsapp-channel';
 import './globals.css';
@@ -103,6 +104,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AppBg />
         <ViewportBack />
         <StaleDeployRecovery />
+        <BfcacheRefresh />
         {metaId && <MetaPixel pixelId={metaId} />}
         {tiktokId && <TikTokPixel pixelId={tiktokId} />}
         {googleAdsId && <GoogleAdsTag tagId={googleAdsId} />}
