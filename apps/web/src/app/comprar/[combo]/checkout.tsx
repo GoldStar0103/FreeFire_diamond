@@ -745,8 +745,8 @@ export function Checkout({
                   <PayOptionCard
                     tone="purple"
                     icon={CardIcon}
+                    badge="⚡ Automático"
                     title="Mercado Pago"
-                    showAutoBadge={false}
                     features={['Pago instantáneo', 'Abre la app si la tienes instalada']}
                     ctaLabel="Pagar con Mercado Pago →"
                     onClick={() => setPayView('tarjeta-mp')}
