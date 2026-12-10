@@ -1,9 +1,10 @@
 /**
  * Approved redesign flyers (LevelUp_Rediseno_Aprobado_2026-10-29).
  *
- * Live campaigns still store operator-uploaded assets under `flyers/…`. Those
- * images are often outdated relative to the approved art, so the promociones
- * surface prefers these static redesign files when a campaign matches.
+ * Fallback art only: the promociones surface shows this when a campaign has
+ * never had a flyer uploaded through the admin panel. The moment Jose uploads
+ * one, that upload wins — this must never outrank an operator-uploaded flyer,
+ * or re-uploading a flyer would silently appear to do nothing.
  */
 
 const DESIGN_FLYERS: ReadonlyArray<{

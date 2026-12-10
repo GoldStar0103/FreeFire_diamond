@@ -205,7 +205,7 @@ export default async function PromocionesPage() {
 
       {campaigns.map((campaign, i) => {
         const flyer =
-          designFlyerSrc(campaign.key, campaign.name) ?? flyerUrl(campaign.flyerAssetUrl);
+          flyerUrl(campaign.flyerAssetUrl) ?? designFlyerSrc(campaign.key, campaign.name);
         const glow = GLOWS[i % GLOWS.length];
         const oncePerId = campaign.combos.some((c) => c.maxPerPlayer != null);
         const badge =
