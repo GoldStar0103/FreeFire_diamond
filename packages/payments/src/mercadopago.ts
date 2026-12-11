@@ -78,17 +78,33 @@ const NON_BANK_TRANSFER_PAYMENT_TYPES = [
 ] as const;
 
 /**
- * Every payment type except the card families — excluded so a Checkout Pro
- * preference for card offers card alone. Same `account_money` caveat as
- * above: a payer logged into their own Mercado Pago wallet may still see
- * that offered too, which this adapter cannot route around.
+ * Every payment type except `account_money` (the payer's own Mercado Pago
+ * wallet balance) — excluded so this preference offers only "pay with your
+ * Mercado Pago account," never a raw guest card entry. Deliberately flipped
+ * 2026-12-11 at Jose's explicit request: guest credit/debit/prepaid cards
+ * through this `card` method carried the exact same chargeback risk Stripe's
+ * card option did (see the dispute wave that led to disabling Stripe's card
+ * button), so this method is no longer "pay by card via Mercado Pago" — it's
+ * "pay via a real Mercado Pago account," with `account_money` as the only
+ * surviving option. `account_money` itself still can't be excluded even if
+ * we wanted to (see the doc comment above `NON_TICKET_PAYMENT_TYPES`), so
+ * this list doesn't need to name it — it's just never excluded, same
+ * platform limitation as before, now working in our favor instead of against it.
  */
-const NON_CARD_PAYMENT_TYPES = ['ticket', 'atm', 'digital_wallet', 'bank_transfer'] as const;
+const ACCOUNT_MONEY_ONLY_PAYMENT_TYPES = [
+  'ticket',
+  'atm',
+  'digital_wallet',
+  'bank_transfer',
+  'credit_card',
+  'debit_card',
+  'prepaid_card',
+] as const;
 
 const EXCLUDED_PAYMENT_TYPES: Record<'oxxo' | 'spei' | 'card', readonly string[]> = {
   oxxo: NON_TICKET_PAYMENT_TYPES,
   spei: NON_BANK_TRANSFER_PAYMENT_TYPES,
-  card: NON_CARD_PAYMENT_TYPES,
+  card: ACCOUNT_MONEY_ONLY_PAYMENT_TYPES,
 };
 
 export interface MercadoPagoGatewayOptions {

@@ -114,7 +114,7 @@ describe('createCharge', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('creates a preference restricted to the card families when card is configured', async () => {
+  it('creates a preference restricted to the payer\'s own Mercado Pago account balance when card is configured', async () => {
     const { impl, calls } = fakeFetch([
       { status: 200, body: { id: 'pref_1', init_point: 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=pref_1' } },
     ]);
@@ -123,11 +123,12 @@ describe('createCharge', () => {
 
     const body = JSON.parse(calls[0]!.body!);
     const excludedIds = body.payment_methods.excluded_payment_types.map((t: { id: string }) => t.id);
-    // Everything but the card families excluded, so card is the only option
-    // Checkout Pro's own page can offer.
-    expect(excludedIds).toEqual(expect.arrayContaining(['ticket', 'bank_transfer', 'atm', 'digital_wallet']));
-    expect(excludedIds).not.toContain('credit_card');
-    expect(excludedIds).not.toContain('debit_card');
+    // Guest card entry is excluded too (2026-12-11, Jose's request) — the only
+    // option Checkout Pro's own page can offer is account_money, which can't
+    // be excluded even by name (Mercado Pago's own API refuses it).
+    expect(excludedIds).toEqual(
+      expect.arrayContaining(['ticket', 'bank_transfer', 'atm', 'digital_wallet', 'credit_card', 'debit_card', 'prepaid_card']),
+    );
     expect(excludedIds).not.toContain('account_money');
   });
 
