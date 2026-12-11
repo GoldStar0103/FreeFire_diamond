@@ -93,6 +93,9 @@ describe('createCharge', () => {
     // in production both ways. Not something this adapter can route around.
     expect(excludedIds).not.toContain('account_money');
     expect(body.payment_methods.excluded_payment_methods).toBeUndefined();
+    // purpose:wallet_purchase is card-only — set here it would also block
+    // OXXO's whole reason for existing (paying without an account).
+    expect(body.purpose).toBeUndefined();
   });
 
   it('keys the idempotency on the order, not the amount or description', async () => {
@@ -114,7 +117,7 @@ describe('createCharge', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('creates a preference restricted to the payer\'s own Mercado Pago account balance when card is configured', async () => {
+  it('creates a card preference that blocks guest checkout via purpose:wallet_purchase, not by excluding card types', async () => {
     const { impl, calls } = fakeFetch([
       { status: 200, body: { id: 'pref_1', init_point: 'https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=pref_1' } },
     ]);
@@ -123,13 +126,15 @@ describe('createCharge', () => {
 
     const body = JSON.parse(calls[0]!.body!);
     const excludedIds = body.payment_methods.excluded_payment_types.map((t: { id: string }) => t.id);
-    // Guest card entry is excluded too (2026-12-11, Jose's request) — the only
-    // option Checkout Pro's own page can offer is account_money, which can't
-    // be excluded even by name (Mercado Pago's own API refuses it).
-    expect(excludedIds).toEqual(
-      expect.arrayContaining(['ticket', 'bank_transfer', 'atm', 'digital_wallet', 'credit_card', 'debit_card', 'prepaid_card']),
-    );
+    // Only the non-card families are excluded — a logged-in payer keeps every
+    // account feature (saved cards, balance, Mercado Crédito). Guest checkout
+    // is blocked by `purpose`, below, not by excluding credit/debit/prepaid card.
+    expect(excludedIds).toEqual(expect.arrayContaining(['ticket', 'bank_transfer', 'atm', 'digital_wallet']));
+    expect(excludedIds).not.toContain('credit_card');
+    expect(excludedIds).not.toContain('debit_card');
+    expect(excludedIds).not.toContain('prepaid_card');
     expect(excludedIds).not.toContain('account_money');
+    expect(body.purpose).toBe('wallet_purchase');
   });
 
   it('refuses spei when only oxxo is configured', async () => {
@@ -163,6 +168,8 @@ describe('createCharge', () => {
     expect(excludedIds).toEqual(expect.arrayContaining(['credit_card', 'debit_card', 'ticket']));
     expect(excludedIds).not.toContain('bank_transfer');
     expect(excludedIds).not.toContain('account_money');
+    // Same reasoning as the OXXO test above — SPEI must never get this field.
+    expect(body.purpose).toBeUndefined();
   });
 
   it('refuses without return URLs, before calling Mercado Pago', async () => {

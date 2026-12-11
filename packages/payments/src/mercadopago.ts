@@ -78,34 +78,50 @@ const NON_BANK_TRANSFER_PAYMENT_TYPES = [
 ] as const;
 
 /**
- * Every payment type except `account_money` (the payer's own Mercado Pago
- * wallet balance) — excluded so this preference offers only "pay with your
- * Mercado Pago account," never a raw guest card entry. Deliberately flipped
- * 2026-12-11 at Jose's explicit request: guest credit/debit/prepaid cards
- * through this `card` method carried the exact same chargeback risk Stripe's
- * card option did (see the dispute wave that led to disabling Stripe's card
- * button), so this method is no longer "pay by card via Mercado Pago" — it's
- * "pay via a real Mercado Pago account," with `account_money` as the only
- * surviving option. `account_money` itself still can't be excluded even if
- * we wanted to (see the doc comment above `NON_TICKET_PAYMENT_TYPES`), so
- * this list doesn't need to name it — it's just never excluded, same
- * platform limitation as before, now working in our favor instead of against it.
+ * Every payment type except the card-ish ones (`credit_card`/`debit_card`/
+ * `prepaid_card`, plus `account_money`, which can never be excluded anyway —
+ * see the doc comment above `NON_TICKET_PAYMENT_TYPES`) — excluded so this
+ * preference offers card and wallet-balance payment, never OXXO or SPEI.
+ *
+ * On its own this list was tried as the *entire* fix for Jose's "no guest
+ * cards" request (2026-12-11, briefly excluded credit/debit/prepaid card too,
+ * leaving only `account_money`) — but Jose's very next message clarified
+ * that was too narrow: a logged-in Mercado Pago user should still be able to
+ * pay with a saved card, their balance, or their Mercado Crédito line — "all
+ * the features" of their account — and only true *guest* checkout (no
+ * account at all) should go away. Those two asks ("block guest, keep every
+ * logged-in feature") aren't expressible through payment-type exclusion at
+ * all — Mercado Pago's own API has a dedicated field for it instead, see
+ * `purpose: 'wallet_purchase'` below. So this list is back to excluding only
+ * the non-card families, same as before the brief 2026-12-11 detour.
  */
-const ACCOUNT_MONEY_ONLY_PAYMENT_TYPES = [
+const NON_CARD_PAYMENT_TYPES = [
   'ticket',
   'atm',
   'digital_wallet',
   'bank_transfer',
-  'credit_card',
-  'debit_card',
-  'prepaid_card',
 ] as const;
 
 const EXCLUDED_PAYMENT_TYPES: Record<'oxxo' | 'spei' | 'card', readonly string[]> = {
   oxxo: NON_TICKET_PAYMENT_TYPES,
   spei: NON_BANK_TRANSFER_PAYMENT_TYPES,
-  card: ACCOUNT_MONEY_ONLY_PAYMENT_TYPES,
+  card: NON_CARD_PAYMENT_TYPES,
 };
+
+/**
+ * Mercado Pago's own, documented way to block guest checkout while leaving
+ * every logged-in-account feature intact: a Checkout Pro preference with
+ * `purpose: 'wallet_purchase'` can only be paid by a payer who logs into a
+ * real Mercado Pago account — no "pay without an account" option is ever
+ * shown — and once logged in, the payer sees their normal set of funding
+ * sources (saved cards, account balance, Mercado Crédito). Confirmed against
+ * Mercado Pago's own developer docs (`checkout-pro-preferences/additional-
+ * settings/mp-wallet`): under this mode cash/bank-transfer payments are also
+ * unavailable, which is exactly why this is only ever set for the `card`
+ * method's own preference — OXXO and SPEI are cash/transfer by definition
+ * and must never carry this field.
+ */
+const WALLET_PURCHASE_ONLY_METHODS: ReadonlySet<'oxxo' | 'spei' | 'card'> = new Set(['card']);
 
 export interface MercadoPagoGatewayOptions {
   accessToken: string;
@@ -308,6 +324,9 @@ export class MercadoPagoGateway implements PaymentGateway {
       payment_methods: {
         excluded_payment_types: EXCLUDED_PAYMENT_TYPES[input.method].map((id) => ({ id })),
       },
+      // See WALLET_PURCHASE_ONLY_METHODS's own doc comment — only ever set
+      // for `card`, never for OXXO/SPEI, which this field would silently break.
+      ...(WALLET_PURCHASE_ONLY_METHODS.has(input.method) ? { purpose: 'wallet_purchase' as const } : {}),
       // Not set here: the app-level webhook (configured once in Your
       // Integrations → Webhooks) already covers every preference this
       // account creates — no need to repeat it per request.
