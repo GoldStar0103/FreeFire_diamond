@@ -191,6 +191,22 @@ describe.skipIf(!PG_AVAILABLE)('getMyLevelUpOverview', () => {
     ]);
   });
 
+  it('hides a Vault offer once the combo it wraps is no longer live, instead of 404ing when clicked', async () => {
+    const p = await seedProfile();
+    const season = await seedActiveSeason();
+    const [campaign] = await db.insert(campaigns).values({ key: 'c', name: 'C' }).returning();
+    const [combo] = await db.insert(combos).values({ campaignId: campaign!.id, key: 'combo1', name: 'Combo Uno', priceMxnCents: 10_000, advertisedDiamonds: 100, active: true }).returning();
+    const [offer] = await db.insert(vaultOffers).values({ comboId: combo!.id, vaultPriceMxnCents: 7_000, active: true }).returning();
+    await db.insert(vaultEntitlements).values({ seasonId: season.id, playerProfileId: p.id, status: 'active', expiresAt: season.endsAt });
+
+    const whileLive = await getMyLevelUpOverview(db, p.id);
+    expect(whileLive.vault.offers).toEqual([expect.objectContaining({ vaultOfferId: offer!.id })]);
+
+    await db.update(combos).set({ active: false }).where(eq(combos.id, combo!.id));
+    const afterRetired = await getMyLevelUpOverview(db, p.id);
+    expect(afterRetired.vault.offers).toEqual([]);
+  });
+
   it('does not show an expired Vault entitlement as unlocked', async () => {
     const p = await seedProfile();
     const season = await seedActiveSeason();

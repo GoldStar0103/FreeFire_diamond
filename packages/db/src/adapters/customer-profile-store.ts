@@ -13,6 +13,7 @@ import type { Database } from '../index.js';
 import {
   badgeDefinitions,
   badgeOwnerships,
+  campaigns,
   featuredBadges,
   levelPassCheckpointEvents,
   levelPassLpTransactions,
@@ -27,6 +28,7 @@ import {
   combos,
 } from '../schema.js';
 import { getLevelPassCheckpoints } from './level-pass-settings.js';
+import { liveConditions } from './storefront-queries.js';
 
 // ── my dashboard ─────────────────────────────────────────────────────────────
 
@@ -158,6 +160,13 @@ export async function getMyLevelUpOverview(db: Database, playerProfileId: string
   const vaultUnlocked = vaultEntitlement !== undefined;
   const vaultPermanent = vaultEntitlement?.status === 'permanent';
 
+  // Same liveness bar `getStorefrontCombo` enforces on the checkout page
+  // itself (combo active, campaign active, both inside their date windows) —
+  // reused rather than re-derived, so the two screens can't quietly disagree.
+  // Without this, a Vault offer left pointing at a combo that's since been
+  // retired (or whose campaign ended) still rendered as a clickable "Comprar"
+  // card here, but 404'd the moment it was actually clicked — confirmed
+  // 2026-12-12 as the cause of "people who have the Vault can't buy from it".
   const offerRows = vaultUnlocked
     ? await db
         .select({
@@ -170,7 +179,8 @@ export async function getMyLevelUpOverview(db: Database, playerProfileId: string
         })
         .from(vaultOffers)
         .innerJoin(combos, eq(combos.id, vaultOffers.comboId))
-        .where(eq(vaultOffers.active, true))
+        .innerJoin(campaigns, eq(campaigns.id, combos.campaignId))
+        .where(and(eq(vaultOffers.active, true), ...liveConditions(new Date())))
         .orderBy(vaultOffers.sortOrder)
     : [];
 

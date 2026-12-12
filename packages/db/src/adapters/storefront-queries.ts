@@ -42,7 +42,7 @@ export interface StorefrontCampaign {
 }
 
 /** Active now: the combo and its campaign both on, and both inside their window. */
-function liveConditions(now: Date) {
+export function liveConditions(now: Date) {
   return [
     eq(combos.active, true),
     eq(campaigns.active, true),
