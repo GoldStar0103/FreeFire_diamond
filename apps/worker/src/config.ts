@@ -199,7 +199,14 @@ export function loadConfig(): WorkerConfig {
       minAgeMs: number('SWEEP_MIN_AGE_MS', 30_000),
       escalateAfterMs: number('SWEEP_ESCALATE_AFTER_MS', 15 * 60_000),
       intervalMs: number('SWEEP_INTERVAL_MS', 30_000),
-      batchSize: number('SWEEP_BATCH_SIZE', 25),
+      // How many pending gateway payments (and item orders) the reconcile
+      // sweep re-checks per tick. Real incident, 2026-12-13: with this at the
+      // old default of 25, the pending-Mercado-Pago backlog grew past 25 at
+      // once, and `listPendingGatewayPayments`'s oldest-first ordering meant
+      // the newest (and some already-paid) orders were never even looked at
+      // — forcing manual admin approval. 300 is comfortably above the volume
+      // seen that night; raise further if the backlog ever approaches it.
+      batchSize: number('SWEEP_BATCH_SIZE', 300),
     },
     catalogSync: { intervalMs: catalogSyncIntervalMs },
     levelPass: {
