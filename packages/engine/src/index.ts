@@ -27,3 +27,4 @@ export * from './giveaways.js';
 export * from './giveaway-entry.js';
 export * from './giveaway-prize-delivery.js';
 export * from './fx-rate-lock.js';
+export * from './balance-recovery.js';

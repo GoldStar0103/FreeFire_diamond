@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { eq, sql as raw } from 'drizzle-orm';
 import { createDb, type Database } from '../index.js';
-import { baseProducts, campaigns, combos, orderItems, orders, payments } from '../schema.js';
+import { auditLog, baseProducts, campaigns, combos, orderItems, orders, payments } from '../schema.js';
 import { DrizzleRecoveryStore } from './recovery-store.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -572,5 +572,169 @@ describe.skipIf(!PG_AVAILABLE)('inherited fulfilment behaviour', () => {
     await expect(
       new DrizzleRecoveryStore(db).markItemSending(itemId, 1_500_000 as never),
     ).rejects.toThrow(/not in a dispatchable state/);
+  });
+});
+
+/** A `needs_review` order with items at chosen statuses/attempt counts/providers. */
+async function seedReviewOrder(options: {
+  orderNumber: string;
+  items: Array<{
+    status: ItemStatus | 'failed' | 'unknown';
+    attemptCount: number;
+    costUsd?: string | null;
+    provider?: 'recargas_america' | 'central_one';
+  }>;
+  orderStatus?: 'needs_review' | 'payment_confirmed' | 'completed';
+}) {
+  const [order] = await db
+    .insert(orders)
+    .values({
+      orderNumber: options.orderNumber,
+      playerId: '7288567050',
+      comboKey: 'mega_prime_48k',
+      comboSnapshot: { name: 'Mega Prime 48k' },
+      priceMxnCents: 585_000,
+      status: options.orderStatus ?? 'needs_review',
+    })
+    .returning();
+
+  await db.insert(orderItems).values(
+    options.items.map((item, sequence) => ({
+      orderId: order!.id,
+      sequence,
+      baseProductId: productId,
+      providerProductId: 'd5600',
+      provider: item.provider ?? 'recargas_america',
+      diamondsBase: 5600,
+      costUsd: item.costUsd === undefined ? '27.5000' : item.costUsd,
+      status: item.status,
+      attemptCount: item.attemptCount,
+    })),
+  );
+
+  return { orderId: order!.id };
+}
+
+describe.skipIf(!PG_AVAILABLE)('listBalanceHeldOrders', () => {
+  it('finds a needs_review order whose every item is still queued with zero attempts', async () => {
+    const { orderId } = await seedReviewOrder({
+      orderNumber: 'LU-1',
+      items: [{ status: 'queued', attemptCount: 0 }],
+    });
+
+    const held = await new DrizzleRecoveryStore(db).listBalanceHeldOrders();
+
+    expect(held).toEqual([
+      { id: orderId, orderNumber: 'LU-1', costByProvider: { recargas_america: 275_000 } },
+    ]);
+  });
+
+  it('sums every item onto its own provider for a mixed-provider order', async () => {
+    await seedReviewOrder({
+      orderNumber: 'LU-mixed',
+      items: [
+        { status: 'queued', attemptCount: 0, provider: 'recargas_america', costUsd: '10.0000' },
+        { status: 'queued', attemptCount: 0, provider: 'central_one', costUsd: '20.0000' },
+      ],
+    });
+
+    const [held] = await new DrizzleRecoveryStore(db).listBalanceHeldOrders();
+
+    expect(held?.costByProvider).toEqual({ recargas_america: 100_000, central_one: 200_000 });
+  });
+
+  it('ignores a needs_review order where any item has already been attempted', async () => {
+    // This is a real review case (the resolveAmbiguous/exhausted-retries path),
+    // not a balance hold — a human genuinely needs to look at it.
+    await seedReviewOrder({
+      orderNumber: 'LU-1',
+      items: [
+        { status: 'queued', attemptCount: 0 },
+        { status: 'failed', attemptCount: 3 },
+      ],
+    });
+
+    expect(await new DrizzleRecoveryStore(db).listBalanceHeldOrders()).toEqual([]);
+  });
+
+  it('ignores a needs_review order with an unknown item', async () => {
+    await seedReviewOrder({
+      orderNumber: 'LU-1',
+      items: [{ status: 'unknown', attemptCount: 1 }],
+    });
+
+    expect(await new DrizzleRecoveryStore(db).listBalanceHeldOrders()).toEqual([]);
+  });
+
+  it('ignores orders that are not needs_review at all', async () => {
+    await seedReviewOrder({
+      orderNumber: 'LU-1',
+      orderStatus: 'payment_confirmed',
+      items: [{ status: 'queued', attemptCount: 0 }],
+    });
+
+    expect(await new DrizzleRecoveryStore(db).listBalanceHeldOrders()).toEqual([]);
+  });
+
+  it('skips an item with no synced cost rather than throwing', async () => {
+    await seedReviewOrder({
+      orderNumber: 'LU-1',
+      items: [{ status: 'queued', attemptCount: 0, costUsd: null }],
+    });
+
+    expect(await new DrizzleRecoveryStore(db).listBalanceHeldOrders()).toEqual([]);
+  });
+
+  it('orders oldest first', async () => {
+    const { orderId: olderId } = await seedReviewOrder({
+      orderNumber: 'LU-older',
+      items: [{ status: 'queued', attemptCount: 0 }],
+    });
+    const { orderId: newerId } = await seedReviewOrder({
+      orderNumber: 'LU-newer',
+      items: [{ status: 'queued', attemptCount: 0 }],
+    });
+
+    const held = await new DrizzleRecoveryStore(db).listBalanceHeldOrders();
+
+    expect(held.map((o) => o.id)).toEqual([olderId, newerId]);
+  });
+});
+
+describe.skipIf(!PG_AVAILABLE)('resumeBalanceHeldOrder', () => {
+  it('moves the order back to payment_confirmed and writes a system-attributed audit row', async () => {
+    const { orderId } = await seedReviewOrder({
+      orderNumber: 'LU-1',
+      items: [{ status: 'queued', attemptCount: 0 }],
+    });
+
+    const ok = await new DrizzleRecoveryStore(db).resumeBalanceHeldOrder(orderId);
+
+    expect(ok).toBe(true);
+    const [reloaded] = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId));
+    expect(reloaded?.status).toBe('payment_confirmed');
+
+    const [audit] = await db.select().from(auditLog).where(eq(auditLog.entityId, orderId));
+    expect(audit).toMatchObject({
+      adminUserId: null,
+      action: 'review.auto_resumed_balance',
+      entityType: 'order',
+      detail: { orderNumber: 'LU-1', from: 'needs_review', to: 'payment_confirmed' },
+    });
+  });
+
+  it('refuses an order that already moved, rather than overwriting it', async () => {
+    const { orderId } = await seedReviewOrder({
+      orderNumber: 'LU-1',
+      orderStatus: 'completed',
+      items: [{ status: 'succeeded', attemptCount: 1 }],
+    });
+
+    const ok = await new DrizzleRecoveryStore(db).resumeBalanceHeldOrder(orderId);
+
+    expect(ok).toBe(false);
+    const [reloaded] = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId));
+    expect(reloaded?.status).toBe('completed');
+    expect(await db.select().from(auditLog).where(eq(auditLog.entityId, orderId))).toHaveLength(0);
   });
 });

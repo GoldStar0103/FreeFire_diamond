@@ -12,8 +12,10 @@
  */
 
 import { and, asc, eq, inArray, isNotNull, isNull, lt, notInArray, sql } from 'drizzle-orm';
-import { parseUsd, type ProviderName } from '@levelup/provider';
+import { parseUsd, type ProviderName, type UsdTenK } from '@levelup/provider';
 import type {
+  BalanceHeldOrder,
+  BalanceRecoveryStore,
   ExpiryStore,
   OverduePayment,
   RecoveryStore,
@@ -22,7 +24,7 @@ import type {
   StuckPaymentStore,
 } from '@levelup/engine';
 import type { Database } from '../index.js';
-import { orderItems, orders, payments } from '../schema.js';
+import { auditLog, orderItems, orders, payments } from '../schema.js';
 import { DrizzleFulfillmentStore } from './fulfillment-store.js';
 
 /** Orders nobody should be spending money on, whatever their items say. */
@@ -57,7 +59,7 @@ function toStalledItem(row: SweepRow): StalledItem {
 
 export class DrizzleRecoveryStore
   extends DrizzleFulfillmentStore
-  implements RecoveryStore, ExpiryStore, StuckPaymentStore
+  implements RecoveryStore, ExpiryStore, StuckPaymentStore, BalanceRecoveryStore
 {
   constructor(private readonly database: Database) {
     super(database);
@@ -247,5 +249,68 @@ export class DrizzleRecoveryStore
       .update(payments)
       .set({ stuckAlertSentAt: new Date() })
       .where(eq(payments.id, paymentId));
+  }
+
+  /**
+   * Orders the balance pre-check paused — see `balance-recovery.ts`'s own doc
+   * comment for why "every item still queued, zero attempts" is the one
+   * reliable fingerprint of that path and no other.
+   */
+  async listBalanceHeldOrders(): Promise<BalanceHeldOrder[]> {
+    const rows = await this.database.execute<{
+      id: string;
+      order_number: string;
+      provider: ProviderName;
+      cost_usd: string | null;
+    }>(sql`
+      SELECT o.id, o.order_number, oi.provider, oi.cost_usd
+        FROM orders o
+        JOIN order_items oi ON oi.order_id = o.id
+       WHERE o.status = 'needs_review'
+         AND o.order_type = 'diamonds'
+         AND NOT EXISTS (
+           SELECT 1 FROM order_items oi2
+            WHERE oi2.order_id = o.id
+              AND (oi2.status <> 'queued' OR oi2.attempt_count <> 0)
+         )
+       ORDER BY o.created_at ASC
+    `);
+
+    const byOrder = new Map<string, BalanceHeldOrder>();
+    for (const row of rows) {
+      // Guarded the same way `toOrderItemRecord` is — an un-synced catalog
+      // row with no cost has nothing for this sweep to add up either.
+      if (row.cost_usd === null) continue;
+
+      let order = byOrder.get(row.id);
+      if (!order) {
+        order = { id: row.id, orderNumber: row.order_number, costByProvider: {} };
+        byOrder.set(row.id, order);
+      }
+      const prior = order.costByProvider[row.provider] ?? (0 as UsdTenK);
+      order.costByProvider[row.provider] = (prior + parseUsd(row.cost_usd)) as UsdTenK;
+    }
+    return [...byOrder.values()];
+  }
+
+  async resumeBalanceHeldOrder(orderId: string): Promise<boolean> {
+    return this.database.transaction(async (tx) => {
+      const [moved] = await tx
+        .update(orders)
+        .set({ status: 'payment_confirmed', updatedAt: new Date() })
+        .where(and(eq(orders.id, orderId), eq(orders.status, 'needs_review')))
+        .returning({ orderNumber: orders.orderNumber });
+
+      if (!moved) return false;
+
+      await tx.insert(auditLog).values({
+        adminUserId: null,
+        action: 'review.auto_resumed_balance',
+        entityType: 'order',
+        entityId: orderId,
+        detail: { orderNumber: moved.orderNumber, from: 'needs_review', to: 'payment_confirmed' },
+      });
+      return true;
+    });
   }
 }

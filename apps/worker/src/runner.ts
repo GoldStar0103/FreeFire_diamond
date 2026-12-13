@@ -17,6 +17,7 @@ import {
   grantCompletedRewardOrders,
   holdForManualFulfillment,
   PROVIDER_LOCK_KEYS,
+  recoverBalanceHeldOrders,
   recoverStalledItems,
   pollPendingOrders,
   reconcilePendingGatewayPayments,
@@ -31,6 +32,7 @@ import {
 import type {
   Alerter,
   AdvisoryLock,
+  BalanceRecoveryStore,
   CatalogSyncResult,
   CatalogSyncStore,
   ConversionDeps,
@@ -66,7 +68,7 @@ const PROVIDER_NAMES: readonly ProviderName[] = ['recargas_america', 'central_on
 
 export interface RunnerDeps {
   queue: Pick<DrizzleOrderQueue, 'claimNext' | 'depth'>;
-  store: RecoveryStore & ExpiryStore & StuckPaymentStore;
+  store: RecoveryStore & ExpiryStore & StuckPaymentStore & BalanceRecoveryStore;
   /** The `base_products` mirror, for the periodic provider catalog sync. */
   catalog: CatalogSyncStore;
   providers: Record<ProviderName, TopupProvider>;
@@ -393,6 +395,30 @@ export async function runSweepOnce(deps: RunnerDeps): Promise<void> {
   // unused, in case this needs to come back.
 
   await checkWallet(deps);
+  await runBalanceRecovery(deps);
+}
+
+/**
+ * Auto-resume orders `fulfillOrder`'s own balance pre-check paused — see
+ * `recoverBalanceHeldOrders`'s doc comment in `@levelup/engine` for the full
+ * reasoning and the production incident (2026-12-12) it closes: hundreds of
+ * orders a day sitting in `needs_review` with nothing wrong except a low
+ * provider wallet, each one needing an admin's manual "Resume" click even
+ * after the wallet was topped back up. Run right after `checkWallet` so a
+ * sweep that just confirmed the wallet is healthy immediately acts on that.
+ */
+export async function runBalanceRecovery(deps: RunnerDeps): Promise<void> {
+  const { store, providers, alerter } = deps;
+  try {
+    const result = await recoverBalanceHeldOrders({ store, providers, alerter });
+    if (result.resumed > 0 || result.stillHeld > 0) {
+      console.log(
+        `[sweep] balance-recovery: ${result.resumed} resumed, ${result.stillHeld} still held`,
+      );
+    }
+  } catch (err) {
+    console.error(`[sweep] Balance recovery failed: ${String(err)}`);
+  }
 }
 
 /**

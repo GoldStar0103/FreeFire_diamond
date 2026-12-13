@@ -9,6 +9,7 @@ import {
 } from '@levelup/engine/testing';
 import type {
   AdvisoryLock,
+  BalanceHeldOrder,
   ExpiryStore,
   ItemFulfillmentStore,
   OverduePayment,
@@ -25,6 +26,7 @@ import {
   CatalogSyncSchedule,
   checkWallet,
   ORDER_BOUNDARY_KEY,
+  runBalanceRecovery,
   runCatalogSync,
   runFulfillmentLoop,
   runGatewayReconcile,
@@ -37,6 +39,9 @@ import {
 } from './runner.js';
 
 class QueueStore extends MemoryStore implements RecoveryStore, ExpiryStore, StuckPaymentStore {
+  heldOrders: BalanceHeldOrder[] = [];
+  resumedIds: string[] = [];
+
   async findPendingProviderItems(): Promise<StalledItem[]> {
     return [];
   }
@@ -54,6 +59,13 @@ class QueueStore extends MemoryStore implements RecoveryStore, ExpiryStore, Stuc
   }
   async markStuckAlertSent(): Promise<void> {
     return undefined;
+  }
+  async listBalanceHeldOrders(): Promise<BalanceHeldOrder[]> {
+    return this.heldOrders;
+  }
+  async resumeBalanceHeldOrder(orderId: string): Promise<boolean> {
+    this.resumedIds.push(orderId);
+    return true;
   }
 }
 
@@ -578,6 +590,46 @@ describe('checkWallet', () => {
     await expect(
       checkWallet({ ...deps, providers: { ...deps.providers, recargas_america: provider } }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('runBalanceRecovery', () => {
+  it('resumes an order the balance pre-check held once the wallet can cover it again', async () => {
+    const { deps, store, alerter } = harness([]);
+    store.heldOrders = [
+      { id: 'order-9', orderNumber: 'LU-9', costByProvider: { recargas_america: 55_000 as UsdTenK } },
+    ];
+
+    await runBalanceRecovery(deps);
+
+    expect(store.resumedIds).toEqual(['order-9']);
+    expect(alerter.sent).toEqual([
+      expect.objectContaining({ level: 'info', title: expect.stringMatching(/auto-resumed/i) }),
+    ]);
+  });
+
+  it('leaves an order held, and stays quiet, when the wallet still cannot cover it', async () => {
+    const { deps, store, alerter } = harness([]);
+    const lowProvider = new ProviderSimulator({ initialBalanceUsd: 1 });
+    store.heldOrders = [
+      { id: 'order-9', orderNumber: 'LU-9', costByProvider: { recargas_america: 55_000 as UsdTenK } },
+    ];
+
+    await runBalanceRecovery({ ...deps, providers: { ...deps.providers, recargas_america: lowProvider } });
+
+    expect(store.resumedIds).toEqual([]);
+    expect(alerter.sent).toHaveLength(0);
+  });
+
+  it('survives the store throwing rather than taking the sweep down', async () => {
+    const { deps, store } = harness([]);
+    vi.spyOn(store, 'listBalanceHeldOrders').mockRejectedValue(new Error('connection reset'));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(runBalanceRecovery(deps)).resolves.toBeUndefined();
+
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Balance recovery failed'));
+    error.mockRestore();
   });
 });
 
