@@ -18,6 +18,7 @@ import {
   playerProfiles,
   seasonPlayerStats,
   seasons,
+  ticketTransactions,
   vaultEntitlements,
 } from '../schema.js';
 import { overrideOrderLp } from './lp-override-store.js';
@@ -69,7 +70,7 @@ beforeEach(async () => {
   await db.execute(
     raw`TRUNCATE seasons, player_profiles, season_player_stats, level_pass_lp_transactions,
         level_pass_checkpoint_events, vault_entitlements, badge_definitions, badge_ownerships,
-        orders, audit_log, admin_users, settings RESTART IDENTITY CASCADE`,
+        orders, audit_log, admin_users, settings, ticket_transactions RESTART IDENTITY CASCADE`,
   );
   await saveLevelPassCheckpoints(db, [
     { lp: 60, rewardDiamonds: 110, costCents: 1_200, recipe: [] },
@@ -137,6 +138,11 @@ async function creditedOrder(awardedLp: number, currentLp = awardedLp) {
 const lpNow = async () => {
   const [row] = await db.select().from(seasonPlayerStats).where(eq(seasonPlayerStats.playerProfileId, profileId));
   return row?.lp ?? 0;
+};
+
+const ticketBalanceNow = async () => {
+  const [row] = await db.select().from(playerProfiles).where(eq(playerProfiles.id, profileId));
+  return row?.ticketBalance ?? 0;
 };
 
 describe.skipIf(!PG_AVAILABLE)('overrideOrderLp', () => {
@@ -346,5 +352,63 @@ describe.skipIf(!PG_AVAILABLE)('overrideOrderLp', () => {
     expect(await lpNow()).toBe(20);
     const [lpTx] = await db.select().from(levelPassLpTransactions);
     expect(lpTx?.awardedLp).toBe(20);
+  });
+
+  it('raises Golden Tickets along with LP, not just the order-level snapshot', async () => {
+    const order = await creditedOrder(10, 10); // ticketsForLp(10) = 10, never actually credited here — order predates the automatic award path in this test fixture
+
+    await overrideOrderLp(db, {
+      orderId: order.id,
+      adminUserId: adminId,
+      newAwardedLp: 50,
+      reason: 'Compensación',
+    });
+
+    // ticketsForLp(50) - ticketsForLp(10) = 50 - 10 = 40
+    expect(await ticketBalanceNow()).toBe(40);
+    const [tx] = await db.select().from(ticketTransactions);
+    expect(tx).toMatchObject({
+      type: 'admin_adjustment',
+      amount: 40,
+      resultingBalance: 40,
+      orderId: order.id,
+      playerProfileId: profileId,
+    });
+  });
+
+  it('lowers Golden Tickets and never below zero when the override is reduced', async () => {
+    const order = await creditedOrder(80, 80);
+    // Seed a ticket balance as if the original automatic award already ran.
+    await db
+      .update(playerProfiles)
+      .set({ ticketBalance: 10 })
+      .where(eq(playerProfiles.id, profileId));
+
+    // ticketsForLp(0) - ticketsForLp(80) = 0 - 80 = -80, floored at 0 not -70.
+    await overrideOrderLp(db, { orderId: order.id, adminUserId: adminId, newAwardedLp: 0 });
+
+    expect(await ticketBalanceNow()).toBe(0);
+  });
+
+  it('accumulates a second override onto the same ledger row instead of colliding with the unique index', async () => {
+    const order = await creditedOrder(10, 10);
+
+    await overrideOrderLp(db, { orderId: order.id, adminUserId: adminId, newAwardedLp: 50 });
+    await overrideOrderLp(db, { orderId: order.id, adminUserId: adminId, newAwardedLp: 20 });
+
+    // ticketsForLp: 10 -> 50 (+40) -> 20 (-30) nets to +10 overall.
+    expect(await ticketBalanceNow()).toBe(10);
+    const rows = await db.select().from(ticketTransactions);
+    expect(rows).toHaveLength(1); // one row per order, same discipline as the unique index intends
+    expect(rows[0]).toMatchObject({ type: 'admin_adjustment', amount: 10, resultingBalance: 10 });
+  });
+
+  it('does not touch Golden Tickets when the override does not change the rounded-to-ten value', async () => {
+    const order = await creditedOrder(42, 42); // ticketsForLp(42) = 40
+
+    await overrideOrderLp(db, { orderId: order.id, adminUserId: adminId, newAwardedLp: 44 }); // ticketsForLp(44) = 40, still
+
+    expect(await ticketBalanceNow()).toBe(0);
+    expect(await db.select().from(ticketTransactions)).toHaveLength(0);
   });
 });

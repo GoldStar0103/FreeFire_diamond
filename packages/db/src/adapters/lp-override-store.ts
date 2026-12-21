@@ -8,7 +8,7 @@
  */
 
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { planLpOverride, type LpOverridePlan, type ReversibleCheckpoint } from '@levelup/engine';
+import { planLpOverride, ticketsForLp, type LpOverridePlan, type ReversibleCheckpoint } from '@levelup/engine';
 import type { Database } from '../index.js';
 import {
   auditLog,
@@ -16,7 +16,9 @@ import {
   badgeOwnerships,
   levelPassCheckpointEvents,
   levelPassLpTransactions,
+  playerProfiles,
   seasonPlayerStats,
+  ticketTransactions,
   vaultEntitlements,
 } from '../schema.js';
 import { getLevelPassCheckpoints } from './level-pass-settings.js';
@@ -184,6 +186,48 @@ export async function overrideOrderLp(
         });
     }
 
+    // Golden Tickets are a function of awarded LP (see `ticketsForLp`'s own
+    // doc comment) and must move the same way the automatic award and the
+    // refund path already do — otherwise an override silently leaves the
+    // player's tickets pointing at whatever LP value used to be on this
+    // order. One ledger row per order holds the *cumulative* adjustment
+    // (mirrors `levelPassLpTransactions.awardedLp` itself being overwritten
+    // in place rather than append-only), so a second override on the same
+    // order updates this row instead of colliding with the order+type unique
+    // index.
+    const ticketsDelta = ticketsForLp(plan.newAwardedLp) - ticketsForLp(plan.previousAwardedLp);
+    if (ticketsDelta !== 0) {
+      const [profileAfter] = await tx
+        .update(playerProfiles)
+        .set({
+          ticketBalance: sql`GREATEST(${playerProfiles.ticketBalance} + ${ticketsDelta}, 0)`,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(playerProfiles.id, lpTx.playerProfileId))
+        .returning({ ticketBalance: playerProfiles.ticketBalance });
+
+      await tx
+        .insert(ticketTransactions)
+        .values({
+          playerProfileId: lpTx.playerProfileId,
+          type: 'admin_adjustment',
+          amount: ticketsDelta,
+          resultingBalance: profileAfter!.ticketBalance,
+          orderId: input.orderId,
+          adminId: input.adminUserId,
+          reason: input.reason?.trim() || null,
+        })
+        .onConflictDoUpdate({
+          target: [ticketTransactions.orderId, ticketTransactions.type],
+          set: {
+            amount: sql`${ticketTransactions.amount} + ${ticketsDelta}`,
+            resultingBalance: profileAfter!.ticketBalance,
+            adminId: input.adminUserId,
+            reason: input.reason?.trim() || null,
+          },
+        });
+    }
+
     for (const grant of plan.checkpointsToCreate) {
       // Same "Vault only" exception as level-pass-store.ts's automatic path:
       // a 0-diamond checkpoint has nothing to deliver, so it's granted
@@ -286,6 +330,7 @@ export async function overrideOrderLp(
         calculatedLp: lpTx.calculatedLp,
         previousAwardedLp: plan.previousAwardedLp,
         newAwardedLp: plan.newAwardedLp,
+        ticketsDelta,
         reason: input.reason ?? null,
         plan,
       },

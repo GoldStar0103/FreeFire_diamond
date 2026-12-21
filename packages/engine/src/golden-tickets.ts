@@ -4,9 +4,10 @@
  *
  * Deliberately a pure function with no store dependency, same spirit as
  * `decideLevelPassOutcome` — the amount is a function of the LP an order
- * already earned, nothing more, so it is awarded/reversed inline wherever LP
- * already is (`level-pass-store.ts`'s `applyDecision`,
- * `order-reversal-store.ts`) instead of a second pipeline.
+ * already earned, nothing more, so it is awarded/reversed/re-derived inline
+ * wherever LP already is (`level-pass-store.ts`'s `applyDecision`,
+ * `order-reversal-store.ts`, `lp-override-store.ts`) instead of a second
+ * pipeline.
  */
 
 /**
