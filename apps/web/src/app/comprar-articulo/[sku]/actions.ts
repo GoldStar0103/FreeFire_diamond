@@ -657,6 +657,19 @@ export async function payWithItemMercadoPagoSpei(
   const orderPage = `/pedido/${order.orderNumber}?id=${encodeURIComponent(targetUid)}`;
 
   if (resumable?.gateway === MERCADOPAGO_EMBEDDED && resumable.gatewayChargeId) {
+    // Local-first reuse — see `comprar/[combo]/actions.ts`'s
+    // `payWithEmbeddedMethod` for the incident (`LU-261221-ZG1H`,
+    // 2026-12-22) this exists to stop: a still-pending, unexpired CLABE
+    // already on file is handed back from our own row, never re-verified
+    // against a live gateway call that can silently fail open into minting a
+    // second one.
+    if (resumable.paymentMethod === 'spei' && resumable.clabe) {
+      return {
+        instructions: { kind: 'spei', clabe: resumable.clabe, bank: '', reference: resumable.reference },
+        orderPageUrl: orderPage,
+      };
+    }
+
     try {
       const existing = await gateway.getCharge(resumable.gatewayChargeId);
 
@@ -720,6 +733,8 @@ export async function payWithItemMercadoPagoSpei(
       gatewayChargeId: charge.gatewayChargeId,
       expiresAt: charge.expiresAt,
       ...(resumable ? { method: 'spei' as const } : {}),
+      clabe: charge.instructions.clabe,
+      reference: charge.instructions.reference,
     });
     if (!attached) throw new Error(`Could not link ${charge.gatewayChargeId} to ${order.orderNumber}`);
 

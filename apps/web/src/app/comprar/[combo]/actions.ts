@@ -755,6 +755,24 @@ async function payWithEmbeddedMethod(
   // half of that: if the earlier charge is already paid by the time a
   // second attempt starts, there is nothing to charge again.
   if (resumable?.gateway === MERCADOPAGO_EMBEDDED && resumable.gatewayChargeId) {
+    // Local-first: a still-valid SPEI CLABE already on file for this exact
+    // order is handed back straight from our own row, with no gateway call at
+    // all. This is the actual fix for `LU-261221-ZG1H` (2026-12-22): the
+    // check below it (`gateway.getCharge`) is a live network call that can
+    // fail or come back in an unexpected shape, and its `catch` deliberately
+    // falls through to minting a fresh charge rather than blocking checkout —
+    // reasonable for a flaky re-check, but it meant a transient Mercado Pago
+    // hiccup could silently orphan an already-issued, still-payable CLABE.
+    // `findResumableOrder` only ever returns `clabe`/`reference` when the
+    // attached payment is itself still `pending` and unexpired, so trusting
+    // them here outright (never re-verifying against the gateway) is safe.
+    if (method === 'spei' && resumable.paymentMethod === 'spei' && resumable.clabe) {
+      return {
+        instructions: { kind: 'spei', clabe: resumable.clabe, bank: '', reference: resumable.reference },
+        orderPageUrl: orderPage,
+      };
+    }
+
     try {
       const existing = await gateway.getCharge(resumable.gatewayChargeId);
 
@@ -844,6 +862,12 @@ async function payWithEmbeddedMethod(
       gatewayChargeId: charge.gatewayChargeId,
       expiresAt: charge.expiresAt,
       ...(resumable ? { method } : {}),
+      // Persisted so a later resume can hand this exact CLABE straight back
+      // from our own row instead of depending on a live gateway re-check —
+      // see the local-first reuse check above.
+      ...(charge.instructions.kind === 'spei'
+        ? { clabe: charge.instructions.clabe, reference: charge.instructions.reference }
+        : {}),
     });
     if (!attached) throw new Error(`Could not link ${charge.gatewayChargeId} to ${order.orderNumber}`);
 

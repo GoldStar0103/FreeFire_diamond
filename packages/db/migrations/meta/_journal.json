@@ -190,6 +190,13 @@
       "when": 1796579163422,
       "tag": "0026_certain_nebula",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797971723691,
+      "tag": "0027_sparkling_the_call",
+      "breakpoints": true
     }
   ]
 }

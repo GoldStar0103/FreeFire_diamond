@@ -432,8 +432,29 @@ export const paymentEvents = pgTable(
     payload: jsonb('payload').notNull(),
     processedAt: timestamp('processed_at', { withTimezone: true }),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+
+    /**
+     * Set by `applyGatewayReport`'s self-heal, alongside `processedAt`, when a
+     * `paid` report genuinely could not be attached to any order — real money
+     * Mercado Pago/Stripe confirmed receiving, with nowhere for it to go
+     * (either a second charge paid for an order already settled by another
+     * one, or no order at all by its own external reference). Before this
+     * column existed that case was only a Telegram alert with no DB trail and
+     * no way for an admin to mark it handled — see `LU-261221-ZG1H`,
+     * 2026-12-22, the real incident that is this column's reason to exist.
+     * Null once never-applicable or once `resolvedAt` is set.
+     */
+    unresolvedReason: text('unresolved_reason'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolvedByAdminId: uuid('resolved_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    resolutionNote: text('resolution_note'),
   },
-  (t) => [uniqueIndex('payment_events_gateway_id_idx').on(t.gateway, t.gatewayEventId)],
+  (t) => [
+    uniqueIndex('payment_events_gateway_id_idx').on(t.gateway, t.gatewayEventId),
+    index('payment_events_unresolved_idx')
+      .on(t.unresolvedReason)
+      .where(sql`${t.unresolvedReason} IS NOT NULL AND ${t.resolvedAt} IS NULL`),
+  ],
 );
 
 // ── operations ────────────────────────────────────────────────────────────────

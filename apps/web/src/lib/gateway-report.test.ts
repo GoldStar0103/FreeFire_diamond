@@ -118,7 +118,38 @@ describe('applyGatewayReport — self-heal', () => {
       'Pago DUPLICADO recibido — el pedido ya fue aprobado con otro cargo',
       expect.objectContaining({ pedido: 'LU-260926-AB12', cargoDuplicado: 'ORD_1', cargoYaAprobado: 'ORD_OTHER' }),
     );
-    expect(result).toEqual({ paymentId: null, orderNumber: null, settlement: null });
+    expect(result).toEqual({
+      paymentId: null,
+      orderNumber: null,
+      settlement: null,
+      unresolvedReason: 'duplicate_payment',
+    });
+  });
+
+  it('flags a paid report with no order at all, even by order number, as unresolved', async () => {
+    // Real money, nowhere to attach it — see `paymentEvents.unresolvedReason`'s
+    // own doc comment (`LU-261221-ZG1H`, 2026-12-22) for why this must be
+    // persisted onto the triggering webhook event, not just alerted once.
+    findGatewayPayment.mockResolvedValue(null);
+    findPaymentByOrderNumber.mockResolvedValue(null);
+
+    const result = await applyGatewayReport(
+      'mercadopago',
+      { ...BASE_REPORT, state: 'paid', amountReceivedCents: 1800, voucherIssued: false },
+      3,
+    );
+
+    expect(notifyOps).toHaveBeenCalledWith(
+      'critical',
+      'Pago recibido sin pedido asociado',
+      expect.objectContaining({ charge: 'ORD_1' }),
+    );
+    expect(result).toEqual({
+      paymentId: null,
+      orderNumber: null,
+      settlement: null,
+      unresolvedReason: 'no_order_found',
+    });
   });
 
   it('does not self-heal a failed report — no money, and over-eagerly attaching it risks expiring the whole order', async () => {

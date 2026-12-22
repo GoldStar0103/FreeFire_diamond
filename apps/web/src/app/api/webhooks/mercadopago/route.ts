@@ -70,7 +70,7 @@ export async function POST(request: Request): Promise<Response> {
       voucherIssued: event.state === 'pending',
     });
 
-    await markPaymentEventProcessed(db, logged.id, applied.paymentId);
+    await markPaymentEventProcessed(db, logged.id, applied.paymentId, applied.unresolvedReason);
 
     console.log(
       `[mercadopago] ${event.type} ${event.gatewayChargeId} -> ` +

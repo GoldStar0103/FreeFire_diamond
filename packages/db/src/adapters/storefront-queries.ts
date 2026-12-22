@@ -513,6 +513,18 @@ export interface ResumableOrder {
    * 2026-11-24, two real SPEI payments stuck this exact way.
    */
   gatewayChargeId: string | null;
+  /**
+   * A still-valid SPEI CLABE/reference already on file for this order's
+   * current charge, if any — lets a caller hand it straight back to the
+   * customer without ever calling the gateway. Only ever populated alongside
+   * a `gatewayChargeId` whose payment is confirmed `pending` and unexpired
+   * (this function's own guard below), so a caller can trust it outright
+   * instead of re-verifying against a live, occasionally-flaky gateway call —
+   * see `payWithEmbeddedMethod`'s own doc comment for the incident
+   * (`LU-261221-ZG1H`, 2026-12-22) this exists to stop.
+   */
+  clabe: string | null;
+  reference: string | null;
 }
 
 export async function findResumableOrder(
@@ -547,6 +559,8 @@ export async function findResumableOrder(
       gateway: payments.gateway,
       gatewayChargeId: payments.gatewayChargeId,
       expiresAt: payments.expiresAt,
+      clabe: payments.clabe,
+      reference: payments.reference,
     })
     .from(payments)
     .where(eq(payments.orderId, row.id))
@@ -567,6 +581,8 @@ export async function findResumableOrder(
     paymentMethod: payment.method,
     gateway: payment.gateway,
     gatewayChargeId: payment.gatewayChargeId,
+    clabe: payment.clabe,
+    reference: payment.reference,
   };
 }
 

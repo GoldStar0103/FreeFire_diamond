@@ -171,4 +171,22 @@ describe.skipIf(!PG_AVAILABLE)('findResumableItemOrder', () => {
     const resumable = await findResumableItemOrder(db, { playerId: '123456789', sku: 'crate', quantity: 2 });
     expect(resumable?.gatewayChargeId).toBe('mp-order-123');
   });
+
+  it('surfaces a still-valid clabe/reference so a caller never has to re-ask the gateway', async () => {
+    // See `storefront-queries.test.ts`'s mirrored case for the real incident
+    // (`LU-261221-ZG1H`, 2026-12-22) this exists to stop.
+    const { id } = await store().persist(newOrder());
+    await db
+      .update(payments)
+      .set({
+        gateway: 'mercadopago-embedded',
+        gatewayChargeId: 'ORD_SPEI',
+        method: 'spei',
+        clabe: '722969906118194004',
+        reference: '000jckyu8w',
+      })
+      .where(eq(payments.orderId, id));
+    const resumable = await findResumableItemOrder(db, { playerId: '123456789', sku: 'crate', quantity: 2 });
+    expect(resumable).toMatchObject({ clabe: '722969906118194004', reference: '000jckyu8w' });
+  });
 });

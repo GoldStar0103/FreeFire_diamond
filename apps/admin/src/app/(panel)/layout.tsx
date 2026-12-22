@@ -1,4 +1,4 @@
-import { listPendingApprovals } from '@levelup/db';
+import { listPendingApprovals, listUnresolvedGatewayPayments } from '@levelup/db';
 import { getDb } from '../../lib/db';
 import { requireSession } from '../../lib/session';
 import { logout } from '../login/actions';
@@ -16,6 +16,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 
   // Badged in the nav so nobody has to remember to check the queue.
   const pending = await listPendingApprovals(getDb(), 100);
+  const unresolvedPayments = await listUnresolvedGatewayPayments(getDb());
 
   return (
     <div className="shell">
@@ -29,6 +30,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           Aprobaciones
         </NavLink>
         <NavLink href="/pedidos">Pedidos</NavLink>
+        <NavLink href="/pagos-huerfanos" count={unresolvedPayments.length}>
+          Pagos sin vincular
+        </NavLink>
         <NavLink href="/clientes">Clientes</NavLink>
         <NavLink href="/combos">Combos</NavLink>
         <NavLink href="/articulos">Artículos</NavLink>

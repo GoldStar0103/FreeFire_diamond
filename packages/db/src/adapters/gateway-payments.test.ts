@@ -14,7 +14,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { eq, sql as raw } from 'drizzle-orm';
 import { createOrder, settleGatewayCharge } from '@levelup/engine';
 import { createDb, type Database } from '../index.js';
-import { baseProducts, campaigns, comboItems, combos, orders, paymentEvents, payments } from '../schema.js';
+import { adminUsers, baseProducts, campaigns, comboItems, combos, orders, paymentEvents, payments } from '../schema.js';
 import { DrizzleOrderingStore } from './ordering-store.js';
 import { DrizzlePaymentStore } from './payment-store.js';
 import {
@@ -23,8 +23,10 @@ import {
   findGatewayPayment,
   findPaymentByOrderNumber,
   listPendingGatewayPayments,
+  listUnresolvedGatewayPayments,
   markPaymentEventProcessed,
   recordPaymentEvent,
+  resolveGatewayPaymentAlert,
 } from './gateway-payments.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -67,7 +69,7 @@ afterAll(async () => {
 beforeEach(async () => {
   if (!PG_AVAILABLE) return;
   await db.execute(
-    raw`TRUNCATE orders, order_items, payments, payment_events, combo_items, combos, campaigns, base_products, audit_log RESTART IDENTITY CASCADE`,
+    raw`TRUNCATE orders, order_items, payments, payment_events, combo_items, combos, campaigns, base_products, audit_log, admin_users RESTART IDENTITY CASCADE`,
   );
 
   const [product] = await db
@@ -297,5 +299,113 @@ describe.skipIf(!PG_AVAILABLE)('listPendingGatewayPayments', () => {
 
     const found = await listPendingGatewayPayments(db, { gateway: 'mercadopago', olderThanMs: 30_000, limit: 25 });
     expect(found).toEqual([]);
+  });
+});
+
+describe.skipIf(!PG_AVAILABLE)('attaching a freshly-issued SPEI charge', () => {
+  // The real fix behind `LU-261221-ZG1H` (2026-12-22): persisting the CLABE
+  // locally is what lets a resumed checkout hand it straight back without a
+  // live gateway call that can silently fall through to minting a second one.
+  it('persists the clabe/reference so a later resume can read them back', async () => {
+    const order = await cardOrder();
+
+    await attachGatewayCharge(db, {
+      orderId: order.id,
+      gateway: 'mercadopago-embedded',
+      gatewayChargeId: 'ORD_SPEI',
+      expiresAt: null,
+      clabe: '722969906118194004',
+      reference: '000jckyu8w',
+    });
+
+    const [row] = await db.select().from(payments).where(eq(payments.orderId, order.id));
+    expect(row).toMatchObject({ clabe: '722969906118194004', reference: '000jckyu8w' });
+  });
+
+  it('leaves clabe/reference untouched when the caller omits them (a card attach)', async () => {
+    const order = await cardOrder();
+    await attachGatewayCharge(db, {
+      orderId: order.id,
+      gateway: 'mercadopago-embedded',
+      gatewayChargeId: 'ORD_SPEI',
+      expiresAt: null,
+      clabe: '722969906118194004',
+      reference: '000jckyu8w',
+    });
+
+    await attachGatewayCharge(db, {
+      orderId: order.id,
+      gateway: 'mercadopago-embedded',
+      gatewayChargeId: 'ORD_CARD',
+      expiresAt: null,
+    });
+
+    const [row] = await db.select().from(payments).where(eq(payments.orderId, order.id));
+    expect(row).toMatchObject({ clabe: '722969906118194004', reference: '000jckyu8w' });
+  });
+});
+
+describe.skipIf(!PG_AVAILABLE)('unresolved gateway payments', () => {
+  async function admin() {
+    const [row] = await db
+      .insert(adminUsers)
+      .values({ email: `admin-${Math.random()}@test.com`, passwordHash: 'x' })
+      .returning();
+    return row!.id;
+  }
+
+  it('surfaces an event marked unresolved, and only while it stays unresolved', async () => {
+    const recorded = await recordPaymentEvent(db, {
+      gateway: 'mercadopago-embedded',
+      eventId: 'evt_dup_1',
+      eventType: 'order.processed',
+      payload: { id: 'evt_dup_1' },
+    });
+    await markPaymentEventProcessed(db, recorded.id, null, 'duplicate_payment');
+
+    const listed = await listUnresolvedGatewayPayments(db);
+    expect(listed).toEqual([
+      expect.objectContaining({
+        id: recorded.id,
+        gateway: 'mercadopago-embedded',
+        gatewayEventId: 'evt_dup_1',
+        unresolvedReason: 'duplicate_payment',
+      }),
+    ]);
+
+    const adminId = await admin();
+    expect(await resolveGatewayPaymentAlert(db, recorded.id, adminId, 'Reembolsado por Mercado Pago a mano')).toBe(
+      true,
+    );
+    expect(await listUnresolvedGatewayPayments(db)).toEqual([]);
+  });
+
+  it('never surfaces an event with no unresolved reason', async () => {
+    const order = await cardOrder();
+    const [payment] = await db.select().from(payments).where(eq(payments.orderId, order.id));
+
+    const recorded = await recordPaymentEvent(db, {
+      gateway: 'stripe',
+      eventId: 'evt_ok_1',
+      eventType: 'checkout.session.completed',
+      payload: { id: 'evt_ok_1' },
+    });
+    await markPaymentEventProcessed(db, recorded.id, payment!.id);
+
+    expect(await listUnresolvedGatewayPayments(db)).toEqual([]);
+  });
+
+  it('refuses to resolve the same event twice', async () => {
+    const recorded = await recordPaymentEvent(db, {
+      gateway: 'mercadopago-embedded',
+      eventId: 'evt_dup_2',
+      eventType: 'order.processed',
+      payload: { id: 'evt_dup_2' },
+    });
+    await markPaymentEventProcessed(db, recorded.id, null, 'no_order_found');
+    const adminId = await admin();
+
+    expect(await resolveGatewayPaymentAlert(db, recorded.id, adminId, 'Primera nota')).toBe(true);
+    expect(await resolveGatewayPaymentAlert(db, recorded.id, adminId, 'Segunda nota')).toBe(false);
   });
 });

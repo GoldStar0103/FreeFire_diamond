@@ -87,7 +87,7 @@ export async function POST(request: Request): Promise<Response> {
       voucherIssued,
     });
 
-    await markPaymentEventProcessed(db, logged.id, applied.paymentId);
+    await markPaymentEventProcessed(db, logged.id, applied.paymentId, applied.unresolvedReason);
 
     console.log(
       `[mercadopago-embedded] ${event.type} ${event.gatewayChargeId} -> ` +

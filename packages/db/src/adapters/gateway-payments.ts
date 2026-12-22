@@ -9,7 +9,7 @@
 
 import { and, asc, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import type { Database } from '../index.js';
-import { orders, paymentEvents, payments } from '../schema.js';
+import { auditLog, orders, paymentEvents, payments } from '../schema.js';
 
 /**
  * Link a freshly created gateway session to the order's payment row.
@@ -32,6 +32,20 @@ export async function attachGatewayCharge(
     gatewayChargeId: string;
     expiresAt: Date | null;
     method?: 'card' | 'oxxo' | 'spei';
+    /**
+     * A freshly-issued SPEI CLABE/reference, persisted so a later resume can
+     * hand it straight back to the customer from our own row — no live
+     * gateway call needed. Before this, the resume path's only way to recover
+     * an already-issued CLABE was re-asking Mercado Pago synchronously, which
+     * silently fell through to minting a *second* charge whenever that call
+     * didn't come back clean — the confirmed mechanism behind `LU-261221-ZG1H`
+     * (2026-12-22): a customer ended up with two live CLABEs for one order and
+     * paid both, and the second deposit had nowhere to attach. Omitted (not
+     * cleared) for every other method/charge, so a card attach never touches
+     * these columns.
+     */
+    clabe?: string | null;
+    reference?: string | null;
   },
 ): Promise<boolean> {
   const updated = await db
@@ -41,6 +55,8 @@ export async function attachGatewayCharge(
       gatewayChargeId: input.gatewayChargeId,
       ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
       ...(input.method ? { method: input.method } : {}),
+      ...(input.clabe !== undefined ? { clabe: input.clabe } : {}),
+      ...(input.reference !== undefined ? { reference: input.reference } : {}),
     })
     .where(and(eq(payments.orderId, input.orderId), eq(payments.status, 'pending')))
     .returning({ id: payments.id });
@@ -201,11 +217,82 @@ export async function markPaymentEventProcessed(
   db: Database,
   eventRowId: string,
   paymentId: string | null,
+  /** 'duplicate_payment' | 'no_order_found' — see `paymentEvents.unresolvedReason`'s own doc comment. */
+  unresolvedReason?: string | null,
 ): Promise<void> {
   await db
     .update(paymentEvents)
-    .set({ processedAt: new Date(), ...(paymentId ? { paymentId } : {}) })
+    .set({
+      processedAt: new Date(),
+      ...(paymentId ? { paymentId } : {}),
+      ...(unresolvedReason ? { unresolvedReason } : {}),
+    })
     .where(and(eq(paymentEvents.id, eventRowId), isNull(paymentEvents.processedAt)));
+}
+
+export interface UnresolvedGatewayPayment {
+  id: string;
+  gateway: string;
+  gatewayEventId: string;
+  eventType: string | null;
+  unresolvedReason: string;
+  receivedAt: Date;
+  payload: unknown;
+}
+
+/**
+ * Real money a gateway confirmed but that `applyGatewayReport`'s self-heal
+ * could not attach to any order — see `paymentEvents.unresolvedReason`'s own
+ * doc comment for the incident this exists to make actionable instead of
+ * alert-only.
+ */
+export async function listUnresolvedGatewayPayments(db: Database): Promise<UnresolvedGatewayPayment[]> {
+  return db
+    .select({
+      id: paymentEvents.id,
+      gateway: paymentEvents.gateway,
+      gatewayEventId: paymentEvents.gatewayEventId,
+      eventType: paymentEvents.eventType,
+      unresolvedReason: paymentEvents.unresolvedReason,
+      receivedAt: paymentEvents.receivedAt,
+      payload: paymentEvents.payload,
+    })
+    .from(paymentEvents)
+    .where(and(isNotNull(paymentEvents.unresolvedReason), isNull(paymentEvents.resolvedAt)))
+    .orderBy(desc(paymentEvents.receivedAt)) as Promise<UnresolvedGatewayPayment[]>;
+}
+
+/**
+ * Mark an unresolved gateway payment handled by hand (refunded, matched to an
+ * order via the admin relink tool, confirmed a false alarm, etc.) — a record
+ * of who and why, same as every other money-adjacent admin action in this
+ * codebase (`audit_log`).
+ */
+export async function resolveGatewayPaymentAlert(
+  db: Database,
+  eventId: string,
+  adminUserId: string,
+  note: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const updated = await tx
+      .update(paymentEvents)
+      .set({ resolvedAt: new Date(), resolvedByAdminId: adminUserId, resolutionNote: note })
+      .where(and(eq(paymentEvents.id, eventId), isNull(paymentEvents.resolvedAt)))
+      .returning({ id: paymentEvents.id });
+
+    if (updated.length === 0) return false;
+
+    await tx.insert(auditLog).values({
+      adminUserId,
+      action: 'gateway_payment.resolved',
+      entityType: 'payment_event',
+      entityId: eventId,
+      detail: { note },
+    });
+
+    return true;
+  });
 }
 
 export interface PendingGatewayPayment {

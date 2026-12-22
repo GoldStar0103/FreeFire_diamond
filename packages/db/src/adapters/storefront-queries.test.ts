@@ -479,6 +479,25 @@ describe.skipIf(!PG_AVAILABLE)('findResumableOrder', () => {
     expect(found?.gateway).toBe('stripe');
   });
 
+  it('surfaces a still-valid SPEI clabe/reference so a caller never has to re-ask the gateway', async () => {
+    // The actual fix behind `LU-261221-ZG1H` (2026-12-22) — see
+    // `payWithEmbeddedMethod`'s own doc comment.
+    const order = await placeOrder();
+    await db
+      .update(payments)
+      .set({
+        gateway: 'mercadopago-embedded',
+        gatewayChargeId: 'ORD_SPEI',
+        method: 'spei',
+        clabe: '722969906118194004',
+        reference: '000jckyu8w',
+      })
+      .where(eq(payments.orderId, order.id));
+
+    const found = await findResumableOrder(db, { playerId: '7288567050', comboKey: 'pack_insano' });
+    expect(found).toMatchObject({ clabe: '722969906118194004', reference: '000jckyu8w' });
+  });
+
   it('stops offering it once a comprobante is already under review', async () => {
     const order = await placeOrder();
     await db.update(payments).set({ status: 'under_review' }).where(eq(payments.orderId, order.id));

@@ -54,6 +54,15 @@ export interface AppliedReport {
   paymentId: string | null;
   orderNumber: string | null;
   settlement: GatewaySettlement | null;
+  /**
+   * Set when real, confirmed money could not be attached to any order —
+   * 'duplicate_payment' (a second charge paid for an order already settled by
+   * another one) or 'no_order_found' (no order at all by its own external
+   * reference). The caller persists this onto the triggering `payment_events`
+   * row (`markPaymentEventProcessed`) so it becomes an actionable admin-panel
+   * record instead of only a Telegram alert.
+   */
+  unresolvedReason?: 'duplicate_payment' | 'no_order_found';
 }
 
 /**
@@ -148,6 +157,7 @@ export async function applyGatewayReport(
             amountMxn: ((report.amountReceivedCents ?? 0) / 100).toFixed(2),
             reference: report.reference,
           });
+          return { paymentId: null, orderNumber: null, settlement: null, unresolvedReason: 'duplicate_payment' };
         } else {
           // Money with no order at all, even by order number. Rare — but it
           // is someone's real money. No payment row means no known method
@@ -158,6 +168,7 @@ export async function applyGatewayReport(
             amountMxn: ((report.amountReceivedCents ?? 0) / 100).toFixed(2),
             reference: report.reference,
           });
+          return { paymentId: null, orderNumber: null, settlement: null, unresolvedReason: 'no_order_found' };
         }
       }
       return { paymentId: null, orderNumber: null, settlement: null };

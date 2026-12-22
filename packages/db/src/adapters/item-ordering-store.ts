@@ -179,6 +179,9 @@ export interface ResumableItemOrder {
    * silently abandoning the first while it's still real, payable money.
    */
   gatewayChargeId: string | null;
+  /** See `storefront-queries.ts`'s `ResumableOrder.clabe`/`.reference`. */
+  clabe: string | null;
+  reference: string | null;
 }
 
 export async function findResumableItemOrder(
@@ -216,6 +219,8 @@ export async function findResumableItemOrder(
       gateway: payments.gateway,
       gatewayChargeId: payments.gatewayChargeId,
       expiresAt: payments.expiresAt,
+      clabe: payments.clabe,
+      reference: payments.reference,
     })
     .from(payments)
     .where(eq(payments.orderId, row.id))
@@ -234,5 +239,7 @@ export async function findResumableItemOrder(
     paymentMethod: payment.method,
     gateway: payment.gateway,
     gatewayChargeId: payment.gatewayChargeId,
+    clabe: payment.clabe,
+    reference: payment.reference,
   };
 }
