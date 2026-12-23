@@ -351,6 +351,27 @@ export function PercentIcon({ className }: IconProps) {
   );
 }
 
+/** Mercado Pago account balance, in the "paga con lo que tengas" list. */
+export function WalletIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+      <path d="M3 7 15 3v4" />
+      <path d="M16 13.5h2" />
+    </svg>
+  );
+}
+
+/** Informational callout (e.g. "is your account a Mercado Pago one?") — distinct from AlertIcon's warning triangle. */
+export function InfoIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 7.5v.5" />
+    </svg>
+  );
+}
+
 /** WhatsApp mark for the VIP join button — filled brand glyph. */
 export function WhatsAppIcon({ className }: IconProps) {
   return (

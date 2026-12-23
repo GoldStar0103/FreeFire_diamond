@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   confirmStripeCardPayment,
@@ -23,7 +23,19 @@ import { StripePaymentElement } from './stripe-payment-element';
 import { setPixelUserData, trackPixel } from '../../../lib/pixel';
 import { GatewayTabNotice, useStripeTabRedirect } from '../../../lib/gateway-tab-redirect';
 import { getMercadoPagoDeviceSessionId, loadMercadoPagoSecurity } from '../../../lib/mercadopago-device';
-import { BankIcon, CardIcon, StoreIcon } from '../../icons';
+import {
+  AlertIcon,
+  BankIcon,
+  BoltIcon,
+  CardIcon,
+  ClipboardIcon,
+  ClockIcon,
+  InfoIcon,
+  PercentIcon,
+  ShieldIcon,
+  StoreIcon,
+  WalletIcon,
+} from '../../icons';
 
 interface PayTo {
   bank: string;
@@ -171,58 +183,6 @@ function CopyRow({ label, value, display }: { label: string; value: string; disp
         </button>
       </span>
     </div>
-  );
-}
-
-/** One tappable option on the "choose how to pay" screen. */
-function PayOptionCard({
-  tone,
-  icon: Icon,
-  badge,
-  title,
-  features,
-  extra,
-  ctaLabel,
-  onClick,
-  showAutoBadge = true,
-}: {
-  tone: 'blue' | 'red' | 'purple';
-  icon: (props: { className?: string }) => React.ReactElement;
-  badge?: string;
-  title: string;
-  features: string[];
-  extra?: React.ReactNode;
-  ctaLabel: string;
-  onClick: () => void;
-  /** Jose: credit card must not show the Automático / Recarga automática chip. */
-  showAutoBadge?: boolean;
-}) {
-  const kind = tone === 'purple' ? 'tarjeta' : tone === 'blue' ? 'spei' : 'oxxo';
-  const estadoRojo = tone === 'red' && Boolean(badge?.includes('24'));
-  return (
-    <section className={`pago ${kind}`}>
-      <div className="head">
-        <span className="ic" aria-hidden="true">
-          <Icon className="icon" />
-        </span>
-        <h3>{title}</h3>
-        {badge && (
-          <span className={`estado${estadoRojo ? ' rojo' : ''}`}>{badge.replace(/^⚡\s*/, '')}</span>
-        )}
-      </div>
-      {showAutoBadge && <span className="badge-auto">Recarga automática</span>}
-      <ul>
-        {features.map((f) => (
-          <li key={f}>
-            <span aria-hidden="true">✓</span> {f}
-          </li>
-        ))}
-      </ul>
-      {extra}
-      <button type="button" className="btn-primary" onClick={onClick}>
-        {ctaLabel}
-      </button>
-    </section>
   );
 }
 
@@ -429,7 +389,30 @@ export function Checkout({
   // card to tap first reads as broken, not as a shortcut.
   const [payView, setPayView] = useState<PayView>('choose');
 
-  const pixel = { value: priceMxn, currency: 'MXN' as const, content_ids: [comboKey], content_type: 'product' as const };
+  /**
+   * The "¿Cómo quieres pagar?" guide chips (Jose's mockup) only highlight a
+   * method and scroll to it — they never change `payView` themselves. Purely
+   * a visual helper above the always-visible card list; the cards' own CTA
+   * buttons are what actually advance `payView`, exactly as before.
+   */
+  type GuideKind = 'stripe' | 'mp' | 'spei' | 'oxxo';
+  const [guideOn, setGuideOn] = useState<GuideKind | null>(null);
+  const stripeCardRef = useRef<HTMLElement | null>(null);
+  const mpCardRef = useRef<HTMLElement | null>(null);
+  const speiCardRef = useRef<HTMLElement | null>(null);
+  const oxxoCardRef = useRef<HTMLElement | null>(null);
+  const cardRefFor = (kind: GuideKind) =>
+    kind === 'stripe' ? stripeCardRef : kind === 'mp' ? mpCardRef : kind === 'spei' ? speiCardRef : oxxoCardRef;
+  const toggleGuide = (kind: GuideKind) => {
+    const turningOn = guideOn !== kind;
+    setGuideOn(turningOn ? kind : null);
+    if (!turningOn) return;
+    const reducedMotion =
+      typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    cardRefFor(kind).current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+  };
+
+  const pixel ={ value: priceMxn, currency: 'MXN' as const, content_ids: [comboKey], content_type: 'product' as const };
 
   /**
    * Passes the WhatsApp along for Advanced Matching before firing
@@ -586,6 +569,13 @@ export function Checkout({
           Cambiar
         </button>
       </div>
+      <div className="py-total">
+        <small>TOTAL</small>
+        <b>
+          {price.replace(/\s*MXN$/i, '')}
+          <span>MXN</span>
+        </b>
+      </div>
     </div>
   );
 
@@ -729,103 +719,441 @@ export function Checkout({
             </div>
           ) : payView === 'choose' ? (
             <>
-              <div className="pagos">
-                {stripeCardOption && (
-                  <PayOptionCard
-                    tone="purple"
-                    icon={CardIcon}
-                    title="Tarjeta de crédito/débito"
-                    showAutoBadge={false}
-                    features={['Pago instantáneo', 'Visa · Mastercard · Amex']}
-                    ctaLabel="Pagar con tarjeta →"
-                    onClick={() => setPayView('tarjeta-stripe')}
-                  />
-                )}
-                {mpCardOption && (
-                  <PayOptionCard
-                    tone="purple"
-                    icon={CardIcon}
-                    badge="⚡ Automático"
-                    title="Mercado Pago"
-                    features={['Pago instantáneo', 'Abre la app si la tienes instalada']}
-                    ctaLabel="Pagar con Mercado Pago →"
-                    onClick={() => setPayView('tarjeta-mp')}
-                  />
-                )}
-                {transferOption &&
-                  (transferAutomatic ? (
-                    <PayOptionCard
-                      tone="blue"
-                      icon={BankIcon}
-                      badge="⚡ Automático"
-                      title="Transferencia bancaria"
-                      features={[
-                        'Paga desde tu app bancaria (SPEI)',
-                        'Recarga automática al confirmarse',
-                      ]}
-                      ctaLabel="Pagar por transferencia →"
-                      onClick={() => setPayView('transferencia')}
-                    />
-                  ) : (
-                    <PayOptionCard
-                      tone="blue"
-                      icon={BankIcon}
-                      badge="⭐ Recomendado"
-                      title="Transferencia bancaria"
-                      features={[
-                        'Paga desde tu app bancaria',
-                        'Sin comisiones extras',
-                        'Todos los bancos aceptados',
-                        'Sube tu comprobante de pago',
-                      ]}
-                      extra={
-                        <div className="pay-option-banks">
-                          <span>BBVA · Santander · Banamex · Banorte · HSBC · Scotiabank</span>
-                          <span className="hint">+20 bancos más — ¡todos los bancos aceptados!</span>
-                        </div>
-                      }
-                      ctaLabel="Pagar por transferencia →"
-                      onClick={() => setPayView('transferencia')}
-                    />
-                  ))}
-                {oxxoOption &&
-                  (oxxoAutomatic ? (
-                    <PayOptionCard
-                      tone="red"
-                      icon={StoreIcon}
-                      badge="⚡ Automático"
-                      title="Depósito OXXO"
-                      features={['Paga en cualquier tienda OXXO', 'Recarga automática al confirmarse']}
-                      ctaLabel="Pagar en OXXO →"
-                      onClick={() => setPayView('oxxo')}
-                    />
-                  ) : (
-                    <PayOptionCard
-                      tone="red"
-                      icon={StoreIcon}
-                      badge="🕐 Disponible 24/7"
-                      title="Depósito OXXO"
-                      features={[
-                        'Paga en cualquier tienda OXXO',
-                        'Sin necesidad de cuenta bancaria',
-                        'Mismo número de cuenta siempre',
-                        'Sube tu comprobante de pago',
-                      ]}
-                      extra={
-                        <div className="pay-option-note">
-                          🏬 Verás los datos de pago al dar clic en esta opción.
-                        </div>
-                      }
-                      ctaLabel="Pagar en OXXO →"
-                      onClick={() => setPayView('oxxo')}
-                    />
-                  ))}
+              {/*
+                Jose's "métodos de pago" mockup (levelup-metodos-pago.zip,
+                2026-12-22): a guide of tappable chips that only highlight +
+                scroll to a method (no payView change), above a list of
+                always-visible, fully detailed method cards. The old compact
+                `PayOptionCard`s above are gone from this screen; every later
+                payment-detail screen (email field, CLABE box, OXXO upload,
+                card Bricks) is untouched — only this comparison screen's
+                look changed, same as the brief asked.
+
+                Logos are plain text badges for now (`.py-logo`), matching
+                exactly what Jose's own mockup ships by default — swapping in
+                the official Visa/Mastercard/bank SVGs is flagged as a
+                follow-up, not guessed at here (see LEEME-pagos.txt §4).
+              */}
+              <div className="py-guide">
+                <h2>¿Cómo quieres pagar?</h2>
+                <p>Elige lo que tienes a la mano y te mostramos el método ideal.</p>
+                <div className="py-opts">
+                  {stripeCardOption && (
+                    <button
+                      type="button"
+                      className={`py-opt${guideOn === 'stripe' ? ' is-on' : ''}`}
+                      style={{ '--c': '#8b5cf6', '--ct': '#fff' } as CSSProperties}
+                      onClick={() => toggleGuide('stripe')}
+                    >
+                      <i>
+                        <CardIcon />
+                      </i>
+                      <b>Tarjeta</b>
+                      <span className="py-line" />
+                      <span className="py-chip">Paga con tu tarjeta</span>
+                    </button>
+                  )}
+                  {mpCardOption && (
+                    <button
+                      type="button"
+                      className={`py-opt${guideOn === 'mp' ? ' is-on' : ''}`}
+                      style={{ '--c': '#ffe14d', '--ct': '#1d1a00' } as CSSProperties}
+                      onClick={() => toggleGuide('mp')}
+                    >
+                      <i>
+                        <CardIcon />
+                      </i>
+                      <b>Mercado Pago</b>
+                      <span className="py-line" />
+                      <span className="py-chip">Paga desde tu app</span>
+                    </button>
+                  )}
+                  {transferOption && (
+                    <button
+                      type="button"
+                      className={`py-opt${guideOn === 'spei' ? ' is-on' : ''}`}
+                      style={{ '--c': '#38c8ff', '--ct': '#031a24' } as CSSProperties}
+                      onClick={() => toggleGuide('spei')}
+                    >
+                      <i>
+                        <BankIcon />
+                      </i>
+                      <b>Transferencia SPEI</b>
+                      <span className="py-line" />
+                      <span className="py-chip">Transfiere desde cualquier banco</span>
+                    </button>
+                  )}
+                  {oxxoOption && (
+                    <button
+                      type="button"
+                      className={`py-opt${guideOn === 'oxxo' ? ' is-on' : ''}`}
+                      style={{ '--c': '#ff3b3b', '--ct': '#fff' } as CSSProperties}
+                      onClick={() => toggleGuide('oxxo')}
+                    >
+                      <i>
+                        <StoreIcon />
+                      </i>
+                      <b>OXXO</b>
+                      <span className="py-line" />
+                      <span className="py-chip">Paga en efectivo</span>
+                    </button>
+                  )}
+                </div>
               </div>
-              <p className="aviso" style={{ marginTop: 16 }}>
-                Los pagos se procesan con la pasarela de la tienda. LevelUp no guarda los datos de
-                tu tarjeta. El estado de tu pedido se actualiza solo cuando el pago queda
-                verificado.
-              </p>
+
+              <div className="py-list">
+                {stripeCardOption && (
+                  <article
+                    ref={stripeCardRef}
+                    className={`py-m${guideOn && guideOn !== 'stripe' ? ' is-dim' : ''}${guideOn === 'stripe' ? ' is-on' : ''}`}
+                    style={{ '--c': '#8b5cf6', '--ct': '#fff' } as CSSProperties}
+                  >
+                    <div className="py-m__in">
+                      <div className="py-m__head">
+                        <span className="py-m__ico">
+                          <CardIcon />
+                        </span>
+                        <div className="py-m__title">
+                          <h3>Tarjeta de crédito/débito</h3>
+                          <p>
+                            Ideal si quieres pagar <b>directo con tu tarjeta</b>, sin salir de esta
+                            página
+                          </p>
+                        </div>
+                      </div>
+                      <div className="py-facts">
+                        <div className="py-fact is-ok">
+                          <BoltIcon />
+                          <div>
+                            <small>RECARGA</small>
+                            <b>Al instante</b>
+                          </div>
+                        </div>
+                        <div className="py-fact is-ok">
+                          <ClipboardIcon />
+                          <div>
+                            <small>COMPROBANTE</small>
+                            <b>No necesitas</b>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="py-accept">
+                        <small>ACEPTAMOS</small>
+                        <div className="py-logos">
+                          <span className="py-logo">Visa</span>
+                          <span className="py-logo">Mastercard</span>
+                          <span className="py-logo">Amex</span>
+                        </div>
+                      </div>
+                      <ol className="py-steps">
+                        <li>
+                          <span>
+                            Ingresa los datos de tu <b>tarjeta aquí mismo</b>.
+                          </span>
+                        </li>
+                        <li>
+                          <span>Confirma el pago.</span>
+                        </li>
+                        <li>
+                          <span>
+                            Al aprobarse el pago, <b>tu recarga llega automáticamente</b>.
+                          </span>
+                        </li>
+                      </ol>
+                      <button type="button" className="py-cta" onClick={() => setPayView('tarjeta-stripe')}>
+                        Pagar con tarjeta →
+                      </button>
+                    </div>
+                  </article>
+                )}
+
+                {mpCardOption && (
+                  <article
+                    ref={mpCardRef}
+                    className={`py-m${guideOn && guideOn !== 'mp' ? ' is-dim' : ''}${guideOn === 'mp' ? ' is-on' : ''}`}
+                    style={{ '--c': '#ffe14d', '--ct': '#1d1a00' } as CSSProperties}
+                  >
+                    <div className="py-m__in">
+                      <div className="py-m__head">
+                        <span className="py-m__ico">
+                          <CardIcon />
+                        </span>
+                        <div className="py-m__title">
+                          <h3>Mercado Pago</h3>
+                          {mpCardKind === 'mercadopago-checkoutpro' ? (
+                            <p>
+                              Ideal si tienes <b>cuenta de Mercado Pago</b>: usa cualquier método de
+                              pago de tu cuenta
+                            </p>
+                          ) : (
+                            <p>
+                              Ideal si quieres pagar con <b>tarjeta de crédito/débito</b>, directo en
+                              esta página
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="py-facts">
+                        <div className="py-fact is-ok">
+                          <BoltIcon />
+                          <div>
+                            <small>RECARGA</small>
+                            <b>Al instante</b>
+                          </div>
+                        </div>
+                        <div className="py-fact is-ok">
+                          <ClipboardIcon />
+                          <div>
+                            <small>COMPROBANTE</small>
+                            <b>No necesitas</b>
+                          </div>
+                        </div>
+                      </div>
+                      {mpCardKind === 'mercadopago-checkoutpro' ? (
+                        <div className="py-accept">
+                          <small>PAGA CON LO QUE TENGAS EN TU CUENTA</small>
+                          <div className="py-ways">
+                            <span className="py-way">
+                              <WalletIcon />
+                              <b>Saldo en Mercado Pago</b>
+                            </span>
+                            <span className="py-way">
+                              <PercentIcon />
+                              <b>Crédito Mercado Pago</b>
+                            </span>
+                            <span className="py-way">
+                              <CardIcon />
+                              <span className="py-way__t">
+                                <b>Tarjetas enlazadas</b>
+                                <em>crédito y débito</em>
+                              </span>
+                              <span className="py-logos">
+                                <span className="py-logo">Visa</span>
+                                <span className="py-logo">Mastercard</span>
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="py-accept">
+                          <small>ACEPTAMOS</small>
+                          <div className="py-logos">
+                            <span className="py-logo">Visa</span>
+                            <span className="py-logo">Mastercard</span>
+                          </div>
+                        </div>
+                      )}
+                      <ol className="py-steps">
+                        {mpCardKind === 'mercadopago-checkoutpro' ? (
+                          <>
+                            <li>
+                              <span>
+                                Toca el botón e <b>inicia sesión en tu cuenta de Mercado Pago</b> (si
+                                tienes la app, se abre sola).
+                              </span>
+                            </li>
+                            <li>
+                              <span>
+                                Elige cómo pagar: <b>saldo, Crédito Mercado Pago o una tarjeta enlazada</b>.
+                              </span>
+                            </li>
+                          </>
+                        ) : (
+                          <li>
+                            <span>
+                              Ingresa los datos de tu <b>tarjeta aquí mismo</b>.
+                            </span>
+                          </li>
+                        )}
+                        <li>
+                          <span>
+                            Al aprobarse el pago, <b>tu recarga llega automáticamente</b>.
+                          </span>
+                        </li>
+                      </ol>
+                      <button type="button" className="py-cta" onClick={() => setPayView('tarjeta-mp')}>
+                        Pagar con Mercado Pago →
+                      </button>
+                    </div>
+                  </article>
+                )}
+
+                {transferOption && (
+                  <article
+                    ref={speiCardRef}
+                    className={`py-m${guideOn && guideOn !== 'spei' ? ' is-dim' : ''}${guideOn === 'spei' ? ' is-on' : ''}`}
+                    style={{ '--c': '#38c8ff', '--ct': '#031a24' } as CSSProperties}
+                  >
+                    <div className="py-m__in">
+                      <div className="py-m__head">
+                        <span className="py-m__ico">
+                          <BankIcon />
+                        </span>
+                        <div className="py-m__title">
+                          <h3>Transferencia SPEI</h3>
+                          <p>
+                            Ideal si pagas desde <b>la app de tu banco</b>
+                            {mpCardOption ? ', excepto Mercado Pago' : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className={`py-facts`}>
+                        <div className={`py-fact ${transferAutomatic ? 'is-ok' : 'is-wait'}`}>
+                          <ClockIcon />
+                          <div>
+                            <small>RECARGA</small>
+                            <b>{transferAutomatic ? 'Automática en minutos' : 'Al confirmar tu comprobante'}</b>
+                          </div>
+                        </div>
+                        <div className={`py-fact ${transferAutomatic ? 'is-ok' : 'is-wait'}`}>
+                          <ClipboardIcon />
+                          <div>
+                            <small>COMPROBANTE</small>
+                            <b>{transferAutomatic ? 'No necesitas' : 'Sí, obligatorio'}</b>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="py-accept">
+                        <small>
+                          {mpCardOption ? 'DESDE CUALQUIER BANCO, EXCEPTO MERCADO PAGO' : 'DESDE CUALQUIER BANCO'}
+                        </small>
+                        <div className="py-logos">
+                          <span className="py-logo">BBVA</span>
+                          <span className="py-logo">Santander</span>
+                          <span className="py-logo">Banorte</span>
+                          <span className="py-logo">Banamex</span>
+                          <span className="py-logo">HSBC</span>
+                          <span className="py-logo">Scotiabank</span>
+                          <span className="py-more">y más</span>
+                        </div>
+                      </div>
+                      {mpCardOption && (
+                        <div className="py-warn py-warn--info">
+                          <InfoIcon />
+                          <span>
+                            <b>¿Tu cuenta es de Mercado Pago?</b> No transfieras desde ahí: usa la opción{' '}
+                            <button type="button" onClick={() => toggleGuide('mp')}>
+                              Mercado Pago
+                            </button>
+                            .
+                          </span>
+                        </div>
+                      )}
+                      <ol className="py-steps">
+                        <li>
+                          <span>
+                            Te damos una <b>CLABE y el monto exacto</b>.
+                          </span>
+                        </li>
+                        <li>
+                          <span>Transfiere desde la app de tu banco.</span>
+                        </li>
+                        {transferAutomatic ? (
+                          <li>
+                            <span>
+                              Cuando el banco confirma, <b>tu recarga llega sola</b>. No tienes que
+                              mandar comprobante.
+                            </span>
+                          </li>
+                        ) : (
+                          <li>
+                            <span>
+                              <b>Sube la foto de tu comprobante</b> aquí para que validemos tu pago.
+                            </span>
+                          </li>
+                        )}
+                      </ol>
+                      {!transferAutomatic && (
+                        <div className="py-warn">
+                          <AlertIcon />
+                          <span>Sin comprobante no podemos acreditar tu pago. Guarda tu comprobante.</span>
+                        </div>
+                      )}
+                      <button type="button" className="py-cta" onClick={() => setPayView('transferencia')}>
+                        Pagar por transferencia →
+                      </button>
+                    </div>
+                  </article>
+                )}
+
+                {oxxoOption && (
+                  <article
+                    ref={oxxoCardRef}
+                    className={`py-m${guideOn && guideOn !== 'oxxo' ? ' is-dim' : ''}${guideOn === 'oxxo' ? ' is-on' : ''}`}
+                    style={{ '--c': '#ff3b3b', '--ct': '#fff' } as CSSProperties}
+                  >
+                    <div className="py-m__in">
+                      <div className="py-m__head">
+                        <span className="py-m__ico">
+                          <StoreIcon />
+                        </span>
+                        <div className="py-m__title">
+                          <h3>Depósito en OXXO</h3>
+                          <p>
+                            Ideal si pagas en <b>efectivo</b> y no tienes tarjeta
+                          </p>
+                        </div>
+                      </div>
+                      <div className="py-facts">
+                        <div className={`py-fact ${oxxoAutomatic ? 'is-ok' : 'is-wait'}`}>
+                          <ClockIcon />
+                          <div>
+                            <small>RECARGA</small>
+                            <b>{oxxoAutomatic ? 'Automática en minutos' : 'Al validar tu comprobante'}</b>
+                          </div>
+                        </div>
+                        <div className="py-fact">
+                          <StoreIcon />
+                          <div>
+                            <small>DÓNDE</small>
+                            <b>Cualquier OXXO · 24/7</b>
+                          </div>
+                        </div>
+                      </div>
+                      <ol className="py-steps">
+                        <li>
+                          <span>
+                            Te mostramos el <b>número de referencia</b> y el monto exacto.
+                          </span>
+                        </li>
+                        <li>
+                          <span>Deposita en caja de cualquier OXXO.</span>
+                        </li>
+                        {oxxoAutomatic ? (
+                          <li>
+                            <span>
+                              <b>Tu recarga llega sola</b>, no necesitas subir nada.
+                            </span>
+                          </li>
+                        ) : (
+                          <li>
+                            <span>
+                              <b>Sube la foto de tu ticket</b> aquí para que validemos tu pago.
+                            </span>
+                          </li>
+                        )}
+                      </ol>
+                      {!oxxoAutomatic && (
+                        <div className="py-warn">
+                          <AlertIcon />
+                          <span>Sin comprobante no podemos acreditar tu pago. Guarda tu ticket.</span>
+                        </div>
+                      )}
+                      <button type="button" className="py-cta" onClick={() => setPayView('oxxo')}>
+                        Ver datos para pagar en OXXO →
+                      </button>
+                    </div>
+                  </article>
+                )}
+              </div>
+
+              <div className="py-sec">
+                <ShieldIcon />
+                <span>
+                  Tu pago se procesa con la pasarela de la tienda. <b>LevelUp no guarda los datos de
+                  tu tarjeta.</b> Tu pedido se actualiza solo cuando el pago queda verificado.
+                </span>
+              </div>
             </>
           ) : isCardView ? (
             <>

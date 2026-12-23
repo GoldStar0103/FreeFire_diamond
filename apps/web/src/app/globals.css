@@ -6783,7 +6783,7 @@ a.pv-back:hover {
    de ejemplo: nunca se afirma un pago confirmado.
    ========================================================================== */
 
-.ck .ck-top{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.ck .ck-top{display:flex;align-items:center;gap:10px;margin:0 0 14px;justify-content:space-between}
 .ck .ck-back svg{width:12px;height:12px}
 .ck .ck-user{margin-left:auto;display:flex;align-items:center;gap:9px}
 .ck .ck-user .av{width:32px;height:32px;border-radius:999px;display:grid;place-items:center;font-size:11px;font-weight:900;
@@ -6918,6 +6918,134 @@ a.pv-back:hover {
   box-shadow:0 16px 30px -16px rgba(37,99,235,.95)}
 .ck .pago.oxxo .btn-primary{color:#fff;background:linear-gradient(160deg,#f87171,#dc2626 60%,#b91c1c);
   box-shadow:0 16px 30px -16px rgba(220,38,38,.9)}
+
+/* ── Payment method guide + detail cards (Jose "métodos de pago" design,
+   levelup-metodos-pago.zip, 2026-12-22) — scoped .py-*, new prefix on
+   purpose: deliberately NOT touching .ck .pago above, since that chrome is
+   shared with the item checkout's region picker (see the .pago.is-selected
+   comment elsewhere in this file) and this design's cards are structurally
+   different — always all shown at once, not a single compact tappable tile
+   that swaps to a detail screen. Replaces the "choose" step's content only;
+   every later payment-detail screen (email field, CLABE box, OXXO upload,
+   card Bricks) is untouched. ── */
+.ck .py-total{margin-left:auto;text-align:right;white-space:nowrap}
+.ck .py-total small{display:block;font-size:9px;font-weight:800;letter-spacing:.12em;color:var(--faint)}
+.ck .py-total b{font-size:18px;font-weight:900;color:#fff}
+.ck .py-total b span{font-size:9.5px;margin-left:2px;color:var(--cyan)}
+
+.ck .py-guide h2{margin:0 0 4px;font-size:17px;font-weight:900}
+.ck .py-guide>p{margin:0 0 12px;font-size:12px;color:var(--muted)}
+
+.ck .py-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin-bottom:16px}
+.ck .py-opt{position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;
+  padding:11px 6px 10px;border-radius:12px;cursor:pointer;text-align:center;overflow:hidden;
+  font:inherit;color:#eef2fb;border:1px solid color-mix(in srgb,var(--c) 28%,transparent);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 9%,#121626),#0c0f1a);
+  transition:border-color var(--t-fast),box-shadow var(--t)}
+.ck .py-opt::before,.ck .py-opt::after{content:"";position:absolute;width:10px;height:10px;border:2px solid var(--c);
+  filter:drop-shadow(0 0 4px var(--c));opacity:.85}
+.ck .py-opt::before{top:5px;left:5px;border-right:0;border-bottom:0;border-radius:3px 0 0 0}
+.ck .py-opt::after{top:5px;right:5px;border-left:0;border-bottom:0;border-radius:0 3px 0 0}
+.ck .py-opt .py-line{position:absolute;left:20%;right:20%;bottom:0;height:2px;background:var(--c);
+  box-shadow:0 0 10px var(--c);opacity:.7}
+.ck .py-opt i{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:var(--c);
+  background:color-mix(in srgb,var(--c) 14%,transparent)}
+.ck .py-opt i svg{width:16px;height:16px}
+.ck .py-opt b{display:flex;align-items:center;justify-content:center;min-height:2.4em;font-size:11.5px;
+  font-weight:900;line-height:1.2}
+.ck .py-chip{display:flex;align-items:center;justify-content:center;min-height:28px;width:100%;padding:3px 5px;
+  border-radius:7px;font-size:8px;font-weight:900;letter-spacing:.06em;line-height:1.25;text-transform:uppercase;
+  color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent);
+  border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.ck .py-opt:hover{border-color:color-mix(in srgb,var(--c) 60%,transparent)}
+.ck .py-opt.is-on{border-color:var(--c);box-shadow:0 0 16px color-mix(in srgb,var(--c) 35%,transparent),
+  inset 0 0 14px color-mix(in srgb,var(--c) 12%,transparent)}
+.ck .py-opt.is-on .py-chip{color:var(--ct);background:var(--c)}
+
+.ck .py-list{display:grid;gap:12px;margin-bottom:16px}
+.ck .py-m{--c:#9b6bff;position:relative;border-radius:19px;padding:1.5px;
+  transition:opacity var(--t),transform var(--t);
+  background:linear-gradient(150deg,color-mix(in srgb,var(--c) 70%,transparent),rgba(255,255,255,.05) 40%,
+  rgba(255,255,255,.04) 70%,color-mix(in srgb,var(--c) 45%,transparent))}
+.ck .py-m__in{border-radius:18px;padding:15px;background:linear-gradient(180deg,#151a2d,#0d101b)}
+.ck .py-m.is-dim{opacity:.45}
+.ck .py-m.is-on{transform:scale(1.008);box-shadow:0 0 26px color-mix(in srgb,var(--c) 35%,transparent)}
+
+.ck .py-m__head{display:flex;align-items:center;gap:11px;margin-bottom:10px}
+.ck .py-m__ico{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;color:var(--c);
+  background:color-mix(in srgb,var(--c) 15%,transparent);border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.ck .py-m__ico svg{width:21px;height:21px}
+.ck .py-m__title{flex:1;min-width:0}
+.ck .py-m__title h3{margin:0;font-size:15px;font-weight:900}
+.ck .py-m__title p{margin:2px 0 0;font-size:11.5px;color:#c3cbe4}
+.ck .py-m__title p b{color:#fff}
+
+.ck .py-facts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 12px}
+.ck .py-fact{display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:11px;
+  background:rgba(255,255,255,.035);border:1px solid var(--border)}
+.ck .py-fact svg{flex:none;width:15px;height:15px;color:var(--c)}
+.ck .py-fact small{display:block;font-size:8.5px;font-weight:800;letter-spacing:.09em;color:var(--muted)}
+.ck .py-fact b{display:block;font-size:11.5px;font-weight:800;line-height:1.2}
+.ck .py-fact.is-ok b{color:#9ff2bf}
+.ck .py-fact.is-wait b{color:#ffe08a}
+
+.ck .py-accept{margin:0 0 12px}
+.ck .py-accept>small{display:block;margin-bottom:6px;font-size:8.5px;font-weight:800;letter-spacing:.1em;color:var(--muted)}
+.ck .py-ways{display:grid;gap:6px}
+.ck .py-way{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:11px;
+  background:color-mix(in srgb,var(--c) 6%,rgba(255,255,255,.02));
+  border:1px solid color-mix(in srgb,var(--c) 22%,transparent)}
+.ck .py-way svg{flex:none;width:16px;height:16px;color:var(--c)}
+.ck .py-way b{font-size:12px;font-weight:800}
+.ck .py-way em{display:block;font-style:normal;font-size:10px;color:var(--muted)}
+.ck .py-way__t{display:block;line-height:1.2}
+.ck .py-way .py-logos{margin-left:auto}
+
+.ck .py-logos{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.ck .py-logo{display:inline-flex;align-items:center;justify-content:center;height:22px;min-width:36px;padding:0 7px;
+  border-radius:6px;background:#fff;color:#4a5068;font-size:9px;font-weight:800;white-space:nowrap}
+.ck .py-logo--lg{height:30px;min-width:70px;border-radius:9px;font-size:10.5px}
+.ck .py-more{font-size:10px;font-weight:700;color:var(--muted)}
+
+.ck .py-steps{margin:0 0 12px;padding:0;list-style:none;display:grid;gap:6px;counter-reset:s}
+.ck .py-steps li{display:grid;grid-template-columns:19px 1fr;align-items:start;gap:9px;font-size:11.5px;
+  line-height:1.4;color:#c9cfe2}
+.ck .py-steps li::before{counter-increment:s;content:counter(s);flex:none;width:19px;height:19px;border-radius:6px;
+  display:grid;place-items:center;font-size:10px;font-weight:900;color:var(--c);
+  background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
+.ck .py-steps b{color:#fff}
+
+.ck .py-warn{display:flex;gap:8px;margin:0 0 12px;padding:9px 10px;border-radius:11px;font-size:11px;
+  line-height:1.4;color:#ffe3a1;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3)}
+.ck .py-warn svg{flex:none;width:14px;height:14px;margin-top:1px;color:var(--warn)}
+.ck .py-warn--info{color:#cdeeff;background:rgba(56,200,255,.08);border-color:rgba(56,200,255,.4)}
+.ck .py-warn--info svg{color:#38c8ff}
+.ck .py-warn--info b{color:#fff}
+.ck .py-warn a,.ck .py-warn button{color:var(--gold);font-weight:800;cursor:pointer;background:none;border:0;
+  padding:0;font:inherit;text-decoration:underline;display:inline}
+
+.ck .py-cta{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;height:48px;border:0;border-radius:13px;cursor:pointer;font:inherit;font-size:13px;font-weight:900;
+  color:var(--ct,#fff);letter-spacing:.01em;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 80%,#fff 20%),var(--c));
+  box-shadow:0 8px 20px color-mix(in srgb,var(--c) 35%,transparent)}
+.ck .py-cta::before{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;transform:skewX(-20deg);
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);
+  animation:ck-pyshine 3.4s ease-in-out infinite}
+
+.ck .py-sec{display:flex;gap:10px;margin-top:4px;padding:12px;border-radius:14px;font-size:11px;line-height:1.5;
+  color:#c3cbe4;background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.25)}
+.ck .py-sec svg{flex:none;width:17px;height:17px;color:var(--ok)}
+
+@keyframes ck-pyshine{0%,60%{left:-60%}100%{left:130%}}
+@media (min-width:1024px){
+  .ck .py-m__in{padding:18px}
+  .ck .py-guide h2{font-size:19px}
+}
+@media (prefers-reduced-motion:reduce){
+  .ck .py-cta::before{animation:none}
+  .ck .py-m{transition:none}
+}
 
 .ck .estado-card{position:relative;padding:18px 16px;border-radius:15px;text-align:center;overflow:hidden;margin-bottom:13px;
   background:linear-gradient(160deg,rgba(245,200,76,.16),rgba(30,26,16,.8));
