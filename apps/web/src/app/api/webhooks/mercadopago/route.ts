@@ -22,6 +22,11 @@ import { applyMercadoPagoReport, getMercadoPago, MERCADOPAGO } from '../../../..
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+/** The shape mercadopago.ts's own `verifyWebhook` puts in `event.raw`. */
+interface CheckoutProWebhookRaw {
+  payment?: { payment_type_id?: string };
+}
+
 export async function POST(request: Request): Promise<Response> {
   const gateway = getMercadoPago();
   if (!gateway) return NextResponse.json({ error: 'Mercado Pago is not configured' }, { status: 404 });
@@ -58,16 +63,24 @@ export async function POST(request: Request): Promise<Response> {
       return NextResponse.json({ received: true, ignored: true });
     }
 
+    // Deliberately NOT `event.state === 'pending'` alone — this gateway now
+    // also carries card via Checkout Pro (MERCADOPAGO_CARD_CHECKOUTPRO), so
+    // "pending" no longer always means a ticket/CLABE voucher exists. A card
+    // still pending on 3DS/issuer review is not a voucher and must not have
+    // its deadline silently extended by days — same reasoning as the embedded
+    // route's own guard, which this one is missing until now. Confirmed live
+    // (2026-12-23): card orders were getting multi-day deadline extensions
+    // meant for OXXO/SPEI, same as a genuinely abandoned bank transfer.
+    const paymentTypeId = (event.raw as CheckoutProWebhookRaw)?.payment?.payment_type_id;
+    const voucherIssued =
+      event.state === 'pending' && (paymentTypeId === 'ticket' || paymentTypeId === 'bank_transfer');
+
     const applied = await applyMercadoPagoReport({
       gatewayChargeId: event.gatewayChargeId,
       state: event.state,
       amountReceivedCents: event.amountReceivedCents,
       reference: event.reference ?? null,
-      // Every payment this gateway ever creates is OXXO or SPEI by
-      // construction (createCharge refuses card) — so "pending" alone already
-      // means a ticket or a CLABE reference exists, unlike Stripe where
-      // pending can also mean a card checkout still in progress.
-      voucherIssued: event.state === 'pending',
+      voucherIssued,
     });
 
     await markPaymentEventProcessed(db, logged.id, applied.paymentId, applied.unresolvedReason);

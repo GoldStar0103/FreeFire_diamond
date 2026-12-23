@@ -50,6 +50,20 @@ export interface GatewayReport {
   voucherIssued: boolean;
 }
 
+/**
+ * Hard ceiling on how far a voucher/transfer deadline can be pushed out,
+ * counted from the order's own creation — not from "now". Without this, a
+ * SPEI order that keeps getting "still pending, voucher issued" webhooks
+ * (Mercado Pago can send these repeatedly over an order's life) has its
+ * deadline reset to `now + grace` every time, so it can drift days past any
+ * realistic transfer time with nothing to stop it — confirmed in production
+ * (2026-12-23): orders still open 4-14 days after creation, needlessly
+ * holding a customer's one-time Mega Oferta slot. A real SPEI transfer or
+ * OXXO payment completes in a day or two; 7 days is generous slack while
+ * bounding the worst case.
+ */
+const MAX_VOUCHER_EXTENSION_DAYS = 7;
+
 export interface AppliedReport {
   paymentId: string | null;
   orderNumber: string | null;
@@ -179,12 +193,12 @@ export async function applyGatewayReport(
     // The checkout session/preference itself is short-lived; an OXXO voucher
     // or a SPEI transfer is payable for much longer. Move the deadline so the
     // sweep does not retire the order while the customer is still on their
-    // way to pay.
-    await extendPaymentDeadline(
-      db,
-      payment.paymentId,
-      new Date(Date.now() + (pendingGraceDays + 1) * 86_400_000),
-    );
+    // way to pay — but never past MAX_VOUCHER_EXTENSION_DAYS from when the
+    // order was actually created, regardless of how many qualifying webhook
+    // events arrive for it.
+    const requested = new Date(Date.now() + (pendingGraceDays + 1) * 86_400_000);
+    const cap = new Date(payment.orderCreatedAt.getTime() + MAX_VOUCHER_EXTENSION_DAYS * 86_400_000);
+    await extendPaymentDeadline(db, payment.paymentId, requested < cap ? requested : cap);
   }
 
   const settlement = await settleGatewayCharge(

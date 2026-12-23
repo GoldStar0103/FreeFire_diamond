@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 const attachGatewayCharge = vi.fn();
 const extendPaymentDeadline = vi.fn();
@@ -54,6 +54,7 @@ describe('applyGatewayReport — self-heal', () => {
         method: 'spei',
         comboName: 'Mini Pack',
         priceMxnCents: 1800,
+        orderCreatedAt: new Date(),
       });
     findPaymentByOrderNumber.mockResolvedValue({
       orderId: 'order-1',
@@ -161,5 +162,64 @@ describe('applyGatewayReport — self-heal', () => {
     expect(attachGatewayCharge).not.toHaveBeenCalled();
     expect(notifyOps).not.toHaveBeenCalled();
     expect(result).toEqual({ paymentId: null, orderNumber: null, settlement: null });
+  });
+});
+
+describe('applyGatewayReport — voucher deadline cap', () => {
+  const FIXED_NOW = new Date('2026-12-23T12:00:00.000Z');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('extends to the full grace period when the order is recent', async () => {
+    findGatewayPayment.mockResolvedValue({
+      paymentId: 'pay-1',
+      orderId: 'order-1',
+      orderNumber: 'LU-260926-AB12',
+      method: 'spei',
+      comboName: 'Mini Pack',
+      priceMxnCents: 1800,
+      orderCreatedAt: FIXED_NOW,
+    });
+
+    // pendingGraceDays = 3 -> requested = now + 4 days, well inside the
+    // 7-day-from-creation cap (order was just created).
+    await applyGatewayReport('mercadopago', { ...BASE_REPORT, state: 'pending', voucherIssued: true }, 3);
+
+    expect(extendPaymentDeadline).toHaveBeenCalledWith(
+      'fake-db',
+      'pay-1',
+      new Date(FIXED_NOW.getTime() + 4 * 86_400_000),
+    );
+  });
+
+  it('caps the extension at 7 days from order creation, not from now', async () => {
+    // Confirmed in production (2026-12-23): repeated "still pending, voucher
+    // issued" webhooks for the same SPEI order kept resetting its deadline to
+    // `now + grace`, drifting it 4-14 days past creation with no ceiling.
+    const createdTenDaysAgo = new Date(FIXED_NOW.getTime() - 10 * 86_400_000);
+    findGatewayPayment.mockResolvedValue({
+      paymentId: 'pay-1',
+      orderId: 'order-1',
+      orderNumber: 'LU-260926-AB12',
+      method: 'spei',
+      comboName: 'Mini Pack',
+      priceMxnCents: 1800,
+      orderCreatedAt: createdTenDaysAgo,
+    });
+
+    await applyGatewayReport('mercadopago', { ...BASE_REPORT, state: 'pending', voucherIssued: true }, 3);
+
+    expect(extendPaymentDeadline).toHaveBeenCalledWith(
+      'fake-db',
+      'pay-1',
+      new Date(createdTenDaysAgo.getTime() + 7 * 86_400_000),
+    );
   });
 });

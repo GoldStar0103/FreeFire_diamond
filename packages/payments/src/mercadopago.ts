@@ -147,6 +147,13 @@ interface MpPayment {
   status_detail?: string;
   transaction_amount?: number;
   external_reference?: string;
+  /**
+   * `'ticket'` (OXXO's family) or `'bank_transfer'` (SPEI's) vs. `'credit_card'`
+   * /`'debit_card'`/`'prepaid_card'` — the webhook route needs this to tell a
+   * card still pending on 3DS/issuer review apart from an actual voucher, now
+   * that Checkout Pro also carries card (see that route's own doc comment).
+   */
+  payment_type_id?: string;
   date_approved?: string | null;
   transaction_details?: {
     external_resource_url?: string | null;

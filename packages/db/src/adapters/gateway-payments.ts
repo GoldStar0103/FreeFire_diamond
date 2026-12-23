@@ -77,6 +77,8 @@ export interface GatewayPayment {
   paymentStatus: string;
   orderStatus: string;
   expiresAt: Date | null;
+  /** When the order itself was created — the anchor for capping a voucher's deadline extension, see `applyGatewayReport`. */
+  orderCreatedAt: Date;
   /** 'card' | 'oxxo' | 'spei' for a Stripe-routed payment — which sale alert to send. */
   method: string;
   /** The gateway/charge this order's payment is actually linked to right now, if any. */
@@ -95,6 +97,7 @@ const GATEWAY_PAYMENT_COLUMNS = {
   paymentStatus: payments.status,
   orderStatus: orders.status,
   expiresAt: payments.expiresAt,
+  orderCreatedAt: orders.createdAt,
   method: payments.method,
   gateway: payments.gateway,
   gatewayChargeId: payments.gatewayChargeId,
