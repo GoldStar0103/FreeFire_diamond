@@ -6951,6 +6951,11 @@ a.pv-back:hover {
 .ck .py-opt i{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:var(--c);
   background:color-mix(in srgb,var(--c) 14%,transparent)}
 .ck .py-opt i svg{width:16px;height:16px}
+/* Real brand logo (Mercado Pago/OXXO) instead of a generic glyph: a wider,
+   shorter white badge rather than forcing a wordmark into a 30px square. */
+.ck .py-opt i.py-opt-ico--logo{width:auto;min-width:46px;max-width:60px;height:26px;border-radius:6px;
+  padding:4px 6px;background:#fff}
+.ck .py-opt i.py-opt-ico--logo img{width:100%;height:100%;object-fit:contain}
 .ck .py-opt b{display:flex;align-items:center;justify-content:center;min-height:2.4em;font-size:11.5px;
   font-weight:900;line-height:1.2}
 .ck .py-chip{display:flex;align-items:center;justify-content:center;min-height:28px;width:100%;padding:3px 5px;
@@ -6975,6 +6980,10 @@ a.pv-back:hover {
 .ck .py-m__ico{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;color:var(--c);
   background:color-mix(in srgb,var(--c) 15%,transparent);border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
 .ck .py-m__ico svg{width:21px;height:21px}
+/* Real brand logo in a card header, in place of the generic colored glyph circle. */
+.ck .py-m__ico--logo{width:auto;min-width:56px;max-width:72px;height:34px;border-radius:8px;
+  padding:5px 8px;background:#fff}
+.ck .py-m__ico--logo img{width:100%;height:100%;object-fit:contain}
 .ck .py-m__title{flex:1;min-width:0}
 .ck .py-m__title h3{margin:0;font-size:15px;font-weight:900}
 .ck .py-m__title p{margin:2px 0 0;font-size:11.5px;color:#c3cbe4}

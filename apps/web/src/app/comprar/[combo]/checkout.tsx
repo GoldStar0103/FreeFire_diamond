@@ -760,8 +760,8 @@ export function Checkout({
                       style={{ '--c': '#ffe14d', '--ct': '#1d1a00' } as CSSProperties}
                       onClick={() => toggleGuide('mp')}
                     >
-                      <i>
-                        <CardIcon />
+                      <i className="py-opt-ico--logo">
+                        <img src="/logos/mercadopago.png" alt="Mercado Pago" />
                       </i>
                       <b>Mercado Pago</b>
                       <span className="py-line" />
@@ -790,8 +790,8 @@ export function Checkout({
                       style={{ '--c': '#ff3b3b', '--ct': '#fff' } as CSSProperties}
                       onClick={() => toggleGuide('oxxo')}
                     >
-                      <i>
-                        <StoreIcon />
+                      <i className="py-opt-ico--logo">
+                        <img src="/logos/oxxo.png" alt="OXXO" />
                       </i>
                       <b>OXXO</b>
                       <span className="py-line" />
@@ -875,8 +875,8 @@ export function Checkout({
                   >
                     <div className="py-m__in">
                       <div className="py-m__head">
-                        <span className="py-m__ico">
-                          <CardIcon />
+                        <span className="py-m__ico py-m__ico--logo">
+                          <img src="/logos/mercadopago.png" alt="Mercado Pago" />
                         </span>
                         <div className="py-m__title">
                           <h3>Mercado Pago</h3>
@@ -1084,8 +1084,8 @@ export function Checkout({
                   >
                     <div className="py-m__in">
                       <div className="py-m__head">
-                        <span className="py-m__ico">
-                          <StoreIcon />
+                        <span className="py-m__ico py-m__ico--logo">
+                          <img src="/logos/oxxo.png" alt="OXXO" />
                         </span>
                         <div className="py-m__title">
                           <h3>Depósito en OXXO</h3>
