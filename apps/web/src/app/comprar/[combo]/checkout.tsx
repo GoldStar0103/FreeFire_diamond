@@ -25,7 +25,6 @@ import { GatewayTabNotice, useStripeTabRedirect } from '../../../lib/gateway-tab
 import { getMercadoPagoDeviceSessionId, loadMercadoPagoSecurity } from '../../../lib/mercadopago-device';
 import {
   AlertIcon,
-  BankIcon,
   BoltIcon,
   CardIcon,
   ClipboardIcon,
@@ -775,8 +774,8 @@ export function Checkout({
                       style={{ '--c': '#38c8ff', '--ct': '#031a24' } as CSSProperties}
                       onClick={() => toggleGuide('spei')}
                     >
-                      <i>
-                        <BankIcon />
+                      <i className="py-opt-ico--logo">
+                        <img src="/logos/spei.png" alt="SPEI" />
                       </i>
                       <b>Transferencia SPEI</b>
                       <span className="py-line" />
@@ -986,8 +985,8 @@ export function Checkout({
                   >
                     <div className="py-m__in">
                       <div className="py-m__head">
-                        <span className="py-m__ico">
-                          <BankIcon />
+                        <span className="py-m__ico py-m__ico--logo">
+                          <img src="/logos/spei.png" alt="SPEI" />
                         </span>
                         <div className="py-m__title">
                           <h3>Transferencia SPEI</h3>
