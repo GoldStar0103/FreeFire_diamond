@@ -132,7 +132,12 @@ function harness(
     // a no-op; its own behavior is covered directly in
     // @levelup/engine's gateway-reconcile.test.ts and runGatewayReconcile's
     // own test below.
-    gatewayReconcile: { store: new FakeGatewayReconcileStore(), mercadoPagoCheckoutPro: null, stripe: null },
+    gatewayReconcile: {
+      store: new FakeGatewayReconcileStore(),
+      mercadoPagoCheckoutPro: null,
+      mercadoPagoEmbedded: null,
+      stripe: null,
+    },
     // RocketPass not configured in these tests — the sweep step is a no-op;
     // its own behavior is covered directly in @levelup/engine's
     // item-reconcile.test.ts and runItemReconcile's own test below.
@@ -643,6 +648,7 @@ describe('runGatewayReconcile', () => {
       gatewayReconcile: {
         store: { ...deps.gatewayReconcile.store, listPendingGatewayPayments },
         mercadoPagoCheckoutPro: null,
+        mercadoPagoEmbedded: null,
         stripe: null,
       },
     });
@@ -674,7 +680,7 @@ describe('runGatewayReconcile', () => {
 
     await runGatewayReconcile({
       ...deps,
-      gatewayReconcile: { store, mercadoPagoCheckoutPro: { getCharge }, stripe: null },
+      gatewayReconcile: { store, mercadoPagoCheckoutPro: { getCharge }, mercadoPagoEmbedded: null, stripe: null },
     });
 
     expect(store.listPendingGatewayPayments).toHaveBeenCalledWith({
@@ -684,6 +690,48 @@ describe('runGatewayReconcile', () => {
     });
     expect(getCharge).toHaveBeenCalledWith('LU-261126-AB12');
     expect(confirmPayment).toHaveBeenCalledWith(expect.objectContaining({ orderId: 'order-1', amountReceivedCents: 86_000 }));
+  });
+
+  // Added 2026-12-24 — the embedded gateway (card and SPEI via the Orders
+  // API) had no reconcile coverage at all until now, only its own webhook
+  // and the order page's on-load check. Confirmed in production that Mercado
+  // Pago pools CLABEs across embedded SPEI charges, so a webhook can land on
+  // the wrong order and leave the right one stuck `pending` with nothing
+  // proactively re-asking the gateway for it.
+  it('settles a pending payment the embedded gateway now reports paid', async () => {
+    const { deps } = harness([]);
+    const confirmPayment = vi.fn(async () => undefined);
+    const store = {
+      ...deps.gatewayReconcile.store,
+      listPendingGatewayPayments: vi.fn(async () => [
+        { paymentId: 'pay-1', orderId: 'order-1', orderNumber: 'LU-261224-5AY3', gatewayChargeId: 'ORD01MAME5SH9C7YQ2ZDV1T15JK17' },
+      ]),
+      findPayable: vi.fn(async () => ({
+        orderId: 'order-1',
+        orderNumber: 'LU-261224-5AY3',
+        orderStatus: 'pending_payment' as const,
+        paymentId: 'pay-1',
+        paymentStatus: 'pending' as const,
+        method: 'spei' as const,
+        amountExpectedCents: 35_000,
+        expiresAt: null,
+      })),
+      confirmPayment,
+    };
+    const getCharge = vi.fn(async () => ({ state: 'paid' as const, amountReceivedCents: 35_000, reference: 'ORD01MAME5SH9C7YQ2ZDV1T15JK17' }));
+
+    await runGatewayReconcile({
+      ...deps,
+      gatewayReconcile: { store, mercadoPagoCheckoutPro: null, mercadoPagoEmbedded: { getCharge }, stripe: null },
+    });
+
+    expect(store.listPendingGatewayPayments).toHaveBeenCalledWith({
+      gateway: 'mercadopago-embedded',
+      olderThanMs: deps.config.sweeps.minAgeMs,
+      limit: deps.config.sweeps.batchSize,
+    });
+    expect(getCharge).toHaveBeenCalledWith('ORD01MAME5SH9C7YQ2ZDV1T15JK17');
+    expect(confirmPayment).toHaveBeenCalledWith(expect.objectContaining({ orderId: 'order-1', amountReceivedCents: 35_000 }));
   });
 
   it('does not throw when the Mercado Pago gateway check itself fails', async () => {
@@ -699,7 +747,10 @@ describe('runGatewayReconcile', () => {
     });
 
     await expect(
-      runGatewayReconcile({ ...deps, gatewayReconcile: { store, mercadoPagoCheckoutPro: { getCharge }, stripe: null } }),
+      runGatewayReconcile({
+        ...deps,
+        gatewayReconcile: { store, mercadoPagoCheckoutPro: { getCharge }, mercadoPagoEmbedded: null, stripe: null },
+      }),
     ).resolves.toBeUndefined();
   });
 
@@ -734,7 +785,7 @@ describe('runGatewayReconcile', () => {
 
     await runGatewayReconcile({
       ...deps,
-      gatewayReconcile: { store, mercadoPagoCheckoutPro: null, stripe: { getCharge } },
+      gatewayReconcile: { store, mercadoPagoCheckoutPro: null, mercadoPagoEmbedded: null, stripe: { getCharge } },
     });
 
     expect(store.listPendingGatewayPayments).toHaveBeenCalledWith({
@@ -779,6 +830,7 @@ describe('runGatewayReconcile', () => {
         gatewayReconcile: {
           store,
           mercadoPagoCheckoutPro: { getCharge: mpGetCharge },
+          mercadoPagoEmbedded: null,
           stripe: { getCharge: stripeGetCharge },
         },
       }),
@@ -937,7 +989,7 @@ describe('runSweepOnce', () => {
 
     await runSweepOnce({
       ...deps,
-      gatewayReconcile: { store: gatewayStore, mercadoPagoCheckoutPro: null, stripe: { getCharge } },
+      gatewayReconcile: { store: gatewayStore, mercadoPagoCheckoutPro: null, mercadoPagoEmbedded: null, stripe: { getCharge } },
     });
 
     expect(confirmPayment).toHaveBeenCalledTimes(1);

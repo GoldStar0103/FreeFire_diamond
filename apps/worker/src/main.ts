@@ -45,6 +45,7 @@ import { ConsoleAlerter, TelegramAlerter } from './alerter.js';
 import { loadConfig } from './config.js';
 import { startHeartbeat } from './heartbeat.js';
 import { buildMercadoPagoCheckoutPro } from './mercadopago.js';
+import { buildMercadoPagoEmbedded } from './mercadopago-embedded.js';
 import { MetaConversionsReporter } from './meta-capi.js';
 import { buildStripeCheck } from './stripe.js';
 import {
@@ -261,6 +262,7 @@ async function main(): Promise<void> {
     gatewayReconcile: {
       store: new DrizzlePaymentStore(db),
       mercadoPagoCheckoutPro: buildMercadoPagoCheckoutPro(),
+      mercadoPagoEmbedded: buildMercadoPagoEmbedded(),
       stripe: buildStripeCheck(),
     },
     itemReconcile: rocketpass ? { store: rocketpass.itemStore, client: rocketpass.client } : null,

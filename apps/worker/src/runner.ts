@@ -102,10 +102,18 @@ export interface RunnerDeps {
    * proactively re-checking a payment whose confirmation (a real-world 3D
    * Secure/bank-OTP step included) took long enough that the customer never
    * came back to the page that would have asked Stripe directly.
+   *
+   * `mercadoPagoEmbedded` added 2026-12-24 — the embedded gateway (card and
+   * SPEI via the Orders API) had no reconcile coverage at all until now, only
+   * its own webhook and the order page's on-load check. Confirmed in
+   * production the same day that Mercado Pago pools CLABEs across embedded
+   * SPEI charges, so a webhook can land on the wrong order and leave the
+   * right one stuck `pending` with nothing re-asking the gateway for it.
    */
   gatewayReconcile: {
     store: PaymentStore & GatewayReconcileStore;
     mercadoPagoCheckoutPro: GatewayChargeCheck | null;
+    mercadoPagoEmbedded: GatewayChargeCheck | null;
     stripe: GatewayChargeCheck | null;
   };
   /**
@@ -443,6 +451,7 @@ export async function runGatewayReconcile(deps: RunnerDeps): Promise<void> {
   const { gatewayReconcile, config } = deps;
   const gateways: ReadonlyArray<{ name: string; gateway: GatewayChargeCheck | null }> = [
     { name: 'mercadopago', gateway: gatewayReconcile.mercadoPagoCheckoutPro },
+    { name: 'mercadopago-embedded', gateway: gatewayReconcile.mercadoPagoEmbedded },
     { name: 'stripe', gateway: gatewayReconcile.stripe },
   ];
 
