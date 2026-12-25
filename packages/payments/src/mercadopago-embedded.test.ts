@@ -632,6 +632,36 @@ describe('getCharge', () => {
   });
 });
 
+describe('cancelOrder', () => {
+  it('cancels a still-open order, keyed on a dedicated idempotency key', async () => {
+    const { impl, calls } = fakeFetch([{ status: 200, body: { id: 'ord_mp_1', status: 'canceled' } }]);
+    const result = await gateway(impl).cancelOrder('ord_mp_1');
+    expect(result).toEqual({ cancelled: true });
+    expect(calls[0]?.url).toBe('https://api.mercadopago.com/v1/orders/ord_mp_1/cancel');
+    expect(calls[0]?.method).toBe('POST');
+    expect(calls[0]?.headers['X-Idempotency-Key']).toBe('levelup-cancel-ord_mp_1');
+  });
+
+  it('treats an order Mercado Pago refuses to cancel (409) as "nothing to do", not an error', async () => {
+    const { impl } = fakeFetch([
+      { status: 409, body: { message: 'cannot_cancel_order' } },
+    ]);
+    const result = await gateway(impl).cancelOrder('ord_mp_1');
+    expect(result).toEqual({ cancelled: false, reason: 'not_cancellable' });
+  });
+
+  it('treats an order Mercado Pago has never heard of as "nothing to do"', async () => {
+    const { impl } = fakeFetch([{ status: 404, body: { message: 'not found' } }]);
+    const result = await gateway(impl).cancelOrder('nope');
+    expect(result).toEqual({ cancelled: false, reason: 'not_found' });
+  });
+
+  it('still surfaces a real outage as an error', async () => {
+    const { impl } = fakeFetch([{ status: 500, body: { message: 'boom' } }]);
+    await expect(gateway(impl).cancelOrder('ord_mp_1')).rejects.toThrow(GatewayError);
+  });
+});
+
 describe('construction', () => {
   it('refuses to exist without a webhook secret', () => {
     expect(() => new MercadoPagoEmbeddedGateway({ accessToken: 'x', webhookSecret: '' })).toThrow(/webhook/);

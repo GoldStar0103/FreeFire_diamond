@@ -159,6 +159,27 @@ export async function findPaymentByOrderNumber(
 }
 
 /**
+ * Same as `findPaymentByOrderNumber`, keyed on the order id instead — for
+ * callers (like the admin's "Liberar pago" force-release) that only ever
+ * have the order id in hand, not its human-facing number.
+ */
+export async function findPaymentByOrderId(
+  db: Database,
+  orderId: string,
+): Promise<GatewayPayment | null> {
+  const [row] = await db
+    .select(GATEWAY_PAYMENT_COLUMNS)
+    .from(payments)
+    .innerJoin(orders, eq(orders.id, payments.orderId))
+    .where(eq(orders.id, orderId))
+    .orderBy(desc(payments.createdAt))
+    .limit(1);
+
+  if (!row) return null;
+  return toGatewayPayment(row);
+}
+
+/**
  * Push a pending payment's deadline out — used when an OXXO voucher is issued.
  *
  * The voucher is payable for days; the Checkout session it came from expired

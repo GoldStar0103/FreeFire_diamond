@@ -21,6 +21,7 @@ import {
   attachGatewayCharge,
   extendPaymentDeadline,
   findGatewayPayment,
+  findPaymentByOrderId,
   findPaymentByOrderNumber,
   listPendingGatewayPayments,
   listUnresolvedGatewayPayments,
@@ -173,6 +174,25 @@ describe.skipIf(!PG_AVAILABLE)('finding a payment by order number', () => {
 
   it('returns null for an order number that does not exist', async () => {
     expect(await findPaymentByOrderNumber(db, 'LU-NOPE-0000')).toBeNull();
+  });
+});
+
+describe.skipIf(!PG_AVAILABLE)('finding a payment by order id', () => {
+  it('reports the gateway charge it is actually linked to right now', async () => {
+    const order = await cardOrder();
+    await attachGatewayCharge(db, {
+      orderId: order.id,
+      gateway: 'mercadopago-embedded',
+      gatewayChargeId: 'ORD_CARD',
+      expiresAt: null,
+    });
+
+    const found = await findPaymentByOrderId(db, order.id);
+    expect(found).toMatchObject({ orderId: order.id, gateway: 'mercadopago-embedded', gatewayChargeId: 'ORD_CARD' });
+  });
+
+  it('returns null for an order id that does not exist', async () => {
+    expect(await findPaymentByOrderId(db, '00000000-0000-0000-0000-000000000000')).toBeNull();
   });
 });
 

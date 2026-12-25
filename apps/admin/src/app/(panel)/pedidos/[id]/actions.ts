@@ -16,6 +16,7 @@ import {
   DrizzleItemFulfillmentStore,
   DrizzlePaymentStore,
   DrizzleReviewStore,
+  findPaymentByOrderId,
   overrideOrderLp,
   reverseCompletedOrder,
 } from '@levelup/db';
@@ -153,6 +154,30 @@ export async function releasePayment(_prev: ReleaseState, formData: FormData): P
 
   if (!result.ok) {
     return { error: EXPLAIN_RELEASE[result.failure.code] ?? result.failure.message };
+  }
+
+  // Best-effort cleanup, added 2026-12-24: a force-release means Mercado
+  // Pago itself never confirmed this payment, so its real order is almost
+  // certainly still sitting open on their end — which is exactly what later
+  // let its CLABE get reused and misattributed to a different order (see
+  // `MercadoPagoEmbeddedGateway.cancelOrder`'s own comment). Never allowed to
+  // fail the release itself: this is cleanup on an already-decided action,
+  // not a precondition for it.
+  if (!result.alreadyApproved) {
+    try {
+      const linked = await findPaymentByOrderId(getDb(), orderId);
+      if (linked?.gateway === 'mercadopago-embedded' && linked.gatewayChargeId) {
+        const gateway = getMercadoPagoEmbedded();
+        if (gateway) {
+          const snapshot = await gateway.getCharge(linked.gatewayChargeId);
+          if (snapshot && snapshot.state === 'pending') {
+            await gateway.cancelOrder(linked.gatewayChargeId);
+          }
+        }
+      }
+    } catch (err) {
+      console.error(`[releasePayment] could not cancel the upstream Mercado Pago order for ${orderId}:`, err);
+    }
   }
 
   revalidatePath(`/pedidos/${orderId}`);

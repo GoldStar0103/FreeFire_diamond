@@ -448,6 +448,38 @@ export class MercadoPagoEmbeddedGateway implements PaymentGateway {
     };
   }
 
+  /**
+   * Cancel a still-open order before Mercado Pago has settled it — the
+   * counterpart to the admin's force-release ("Liberar pago") button, added
+   * 2026-12-24 after confirming (via production `audit_log`) that releasing
+   * a payment by hand without Mercado Pago's own confirmation leaves the real
+   * order open indefinitely, with a live, reusable CLABE that can later get
+   * misattributed to a different customer's order.
+   *
+   * Confirmed against Mercado Pago's own API reference: only an order still
+   * in `action_required` or `created` (the states an unpaid SPEI/card order
+   * sits in) can be cancelled this way — `processing` is NOT listed, so an
+   * order already mid-settlement at Mercado Pago's end cannot be cancelled
+   * here (expected: a release only needs this for an order MP never heard
+   * back from at all). Once an order is terminal or already cancelled,
+   * Mercado Pago answers `409` (`cannot_cancel_order` / `order_already_canceled`)
+   * — both are "nothing to do" here, not a failure: this is always a
+   * best-effort cleanup step, never something the release itself should fail
+   * over.
+   */
+  async cancelOrder(gatewayChargeId: string): Promise<{ cancelled: boolean; reason?: string }> {
+    try {
+      await this.request('POST', `/v1/orders/${encodeURIComponent(gatewayChargeId)}/cancel`, undefined, {
+        'X-Idempotency-Key': `levelup-cancel-${gatewayChargeId}`,
+      });
+      return { cancelled: true };
+    } catch (err) {
+      if (err instanceof MpNotFound) return { cancelled: false, reason: 'not_found' };
+      if (err instanceof MpApiError && err.status === 409) return { cancelled: false, reason: 'not_cancellable' };
+      throw err;
+    }
+  }
+
   private async request<T>(
     method: 'GET' | 'POST',
     path: string,
