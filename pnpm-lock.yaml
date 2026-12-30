@@ -148,6 +148,9 @@ importers:
       '@levelup/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@levelup/sixoff':
+        specifier: workspace:*
+        version: link:../../packages/sixoff
       drizzle-orm:
         specifier: ^0.36.0
         version: 0.36.4(@types/react@18.3.31)(pg@8.23.0)(postgres@3.4.9)(react@18.3.1)
@@ -216,6 +219,9 @@ importers:
       '@levelup/shared':
         specifier: workspace:*
         version: link:../shared
+      '@levelup/sixoff':
+        specifier: workspace:*
+        version: link:../sixoff
     devDependencies:
       '@types/node':
         specifier: ^22
@@ -272,6 +278,18 @@ importers:
         version: 2.1.9(@types/node@22.20.1)
 
   packages/shared:
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.1
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.4
+        version: 2.1.9(@types/node@22.20.1)
+
+  packages/sixoff:
     devDependencies:
       '@types/node':
         specifier: ^22

@@ -47,6 +47,8 @@ export default async function ComprarArticuloPage({
         sku={item.sku}
         displayName={item.displayName}
         kind={item.kind}
+        vendor={item.vendor}
+        regionRequired={item.regionRequired}
         price={mxn(item.salePriceMxnCents)}
         priceMxn={item.salePriceMxnCents / 100}
         maxQuantity={item.maxQuantity}

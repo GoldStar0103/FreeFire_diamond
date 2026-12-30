@@ -77,13 +77,16 @@ describe.skipIf(!PG_AVAILABLE)('upsertCatalog', () => {
     const [row] = await db.select().from(itemCatalog).where(eq(itemCatalog.sku, 'crate'));
     expect(row).toMatchObject({
       sku: 'crate',
+      vendor: 'rocketpass',
       displayName: 'Universal Evo Token Crate',
-      rocketpassName: 'Universal Evo Token Crate',
+      vendorItemName: 'Universal Evo Token Crate',
       kind: 'gift',
-      priceArs: '400.00',
+      vendorCostAmount: '400.0000',
+      vendorCostCurrency: 'ARS',
       maxQuantity: 500,
       active: true,
-      rocketpassAvailable: true,
+      vendorAvailable: true,
+      regionRequired: true,
     });
 
     const stock = await db.select().from(itemStock).where(eq(itemStock.itemCatalogId, row!.id));
@@ -149,7 +152,7 @@ describe.skipIf(!PG_AVAILABLE)('upsertCatalog', () => {
     );
 
     const [row] = await db.select().from(itemCatalog).where(eq(itemCatalog.sku, 'crate'));
-    expect(row).toMatchObject({ displayName: 'Evo Crate', priceArs: '450.00', rocketpassAvailable: false });
+    expect(row).toMatchObject({ displayName: 'Evo Crate', vendorCostAmount: '450.0000', vendorAvailable: false });
 
     const [stockRow] = await db.select().from(itemStock).where(eq(itemStock.itemCatalogId, row!.id));
     expect(stockRow?.quantity).toBe(0);

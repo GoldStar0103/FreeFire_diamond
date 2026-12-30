@@ -61,11 +61,14 @@ async function seedCrate() {
     .insert(itemCatalog)
     .values({
       sku: 'crate',
+      vendor: 'rocketpass',
       displayName: 'Universal Evo Token Crate',
-      rocketpassName: 'Universal Evo Token Crate',
+      vendorItemName: 'Universal Evo Token Crate',
       kind: 'gift',
-      priceArs: '1000.00',
+      vendorCostAmount: '1000.00',
+      vendorCostCurrency: 'ARS',
       maxQuantity: 10,
+      regionRequired: true,
     })
     .returning();
   await db.insert(itemStock).values({ itemCatalogId: row!.id, region: 'US', quantity: 5 });
@@ -79,18 +82,20 @@ describe.skipIf(!PG_AVAILABLE)('DrizzleItemCatalogAdminStore', () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
       sku: 'crate',
+      vendor: 'rocketpass',
       displayName: 'Universal Evo Token Crate',
-      priceArs: 1000,
+      vendorCostAmount: 1000,
+      vendorCostCurrency: 'ARS',
       stockByRegion: { US: 5 },
     });
   });
 
-  it('setItemActive flips the admin switch without touching rocketpassAvailable', async () => {
+  it('setItemActive flips the admin switch without touching vendorAvailable', async () => {
     await seedCrate();
     await store().setItemActive('crate', false, 'admin-1');
     const [item] = await store().listItemsForAdmin();
     expect(item?.active).toBe(false);
-    expect(item?.rocketpassAvailable).toBe(true);
+    expect(item?.vendorAvailable).toBe(true);
   });
 
   it('setItemDisplayName renames the marketing name', async () => {
@@ -99,7 +104,7 @@ describe.skipIf(!PG_AVAILABLE)('DrizzleItemCatalogAdminStore', () => {
     const [item] = await store().listItemsForAdmin();
     expect(item?.displayName).toBe('Evo Crate');
     // The vendor's own name is kept, untouched, for reference.
-    expect(item?.rocketpassName).toBe('Universal Evo Token Crate');
+    expect(item?.vendorItemName).toBe('Universal Evo Token Crate');
   });
 
   it('a freshly synced item has no price set yet', async () => {

@@ -62,11 +62,14 @@ async function seedCrate() {
     .insert(itemCatalog)
     .values({
       sku: 'crate',
+      vendor: 'rocketpass',
       displayName: 'Evo Crate',
-      rocketpassName: 'Universal Evo Token Crate',
+      vendorItemName: 'Universal Evo Token Crate',
       kind: 'gift',
-      priceArs: '1000.00',
+      vendorCostAmount: '1000.00',
+      vendorCostCurrency: 'ARS',
       maxQuantity: 10,
+      regionRequired: true,
     })
     .returning();
   await db.insert(itemStock).values({ itemCatalogId: row!.id, region: 'US', quantity: 5 });
@@ -83,6 +86,7 @@ const newOrder = (overrides: Partial<NewItemOrder> = {}): NewItemOrder => ({
   item: {
     itemSku: 'crate',
     itemName: 'Evo Crate',
+    vendor: 'rocketpass',
     kind: 'gift',
     quantity: 2,
     region: 'US',
@@ -98,7 +102,7 @@ describe.skipIf(!PG_AVAILABLE)('DrizzleItemOrderingStore.findItemForOrder', () =
   it('returns the item with stock grouped by region', async () => {
     await seedCrate();
     const item = await store().findItemForOrder('crate');
-    expect(item).toMatchObject({ sku: 'crate', priceArs: 1000, stockByRegion: { US: 5 } });
+    expect(item).toMatchObject({ sku: 'crate', vendorCostAmount: 1000, stockByRegion: { US: 5 } });
   });
 
   it('returns null for an unknown sku', async () => {

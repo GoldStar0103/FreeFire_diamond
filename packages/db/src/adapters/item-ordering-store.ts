@@ -34,14 +34,17 @@ export class DrizzleItemOrderingStore implements ItemOrderingStore {
       .select({
         id: itemCatalog.id,
         sku: itemCatalog.sku,
+        vendor: itemCatalog.vendor,
         displayName: itemCatalog.displayName,
         kind: itemCatalog.kind,
-        priceArs: itemCatalog.priceArs,
+        vendorCostAmount: itemCatalog.vendorCostAmount,
+        vendorCostCurrency: itemCatalog.vendorCostCurrency,
         priceMxnCents: itemCatalog.priceMxnCents,
         maxQuantity: itemCatalog.maxQuantity,
         minQuantity: itemCatalog.minQuantity,
         active: itemCatalog.active,
-        rocketpassAvailable: itemCatalog.rocketpassAvailable,
+        vendorAvailable: itemCatalog.vendorAvailable,
+        regionRequired: itemCatalog.regionRequired,
       })
       .from(itemCatalog)
       .where(eq(itemCatalog.sku, sku))
@@ -49,13 +52,12 @@ export class DrizzleItemOrderingStore implements ItemOrderingStore {
 
     if (!row) return null;
 
-    const stockRows =
-      row.kind === 'gift'
-        ? await this.db
-            .select({ region: itemStock.region, quantity: itemStock.quantity })
-            .from(itemStock)
-            .where(eq(itemStock.itemCatalogId, row.id))
-        : [];
+    const stockRows = row.regionRequired
+      ? await this.db
+          .select({ region: itemStock.region, quantity: itemStock.quantity })
+          .from(itemStock)
+          .where(eq(itemStock.itemCatalogId, row.id))
+      : [];
 
     const stockByRegion: Record<string, number> = {};
     for (const s of stockRows) stockByRegion[s.region] = s.quantity;
@@ -63,14 +65,17 @@ export class DrizzleItemOrderingStore implements ItemOrderingStore {
     return {
       id: row.id,
       sku: row.sku,
+      vendor: row.vendor,
       displayName: row.displayName,
       kind: row.kind,
-      priceArs: Number(row.priceArs),
+      vendorCostAmount: Number(row.vendorCostAmount),
+      vendorCostCurrency: row.vendorCostCurrency as 'ARS' | 'USD',
       priceMxnCents: row.priceMxnCents,
       maxQuantity: row.maxQuantity,
       minQuantity: row.minQuantity,
       active: row.active,
-      rocketpassAvailable: row.rocketpassAvailable,
+      vendorAvailable: row.vendorAvailable,
+      regionRequired: row.regionRequired,
       stockByRegion,
     };
   }
@@ -106,6 +111,7 @@ export class DrizzleItemOrderingStore implements ItemOrderingStore {
 
           await tx.insert(itemOrderDetails).values({
             orderId: created.id,
+            vendor: order.item.vendor,
             itemSku: order.item.itemSku,
             itemNameSnapshot: order.item.itemName,
             quantity: order.item.quantity,

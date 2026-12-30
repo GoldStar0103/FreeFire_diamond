@@ -3,9 +3,14 @@
  *
  * `displayName` is never written here on an update — it is Jose's own
  * marketing name (admin-editable in the panel), kept deliberately separate
- * from `rocketpassName` so a sync can never overwrite what he called a SKU.
- * It is only ever set once, from `rocketpassName`, the first time a SKU is
+ * from `vendorItemName` so a sync can never overwrite what he called a SKU.
+ * It is only ever set once, from `vendorItemName`, the first time a SKU is
  * seen.
+ *
+ * `regionRequired` is written as `item.kind === 'gift'` — RocketPass's own
+ * `gift`-kind items (crate/token/pass) need a region, its memberships don't,
+ * same rule `item-ordering.ts` hardcoded before `regionRequired` existed as
+ * its own column (see schema's doc comment on why it's now explicit).
  */
 
 import type { RocketPassCatalogStore, SyncedCatalogItem } from '@levelup/engine';
@@ -22,22 +27,27 @@ export class DrizzleRocketPassCatalogStore implements RocketPassCatalogStore {
           .insert(itemCatalog)
           .values({
             sku: item.sku,
+            vendor: 'rocketpass',
             displayName: item.name,
-            rocketpassName: item.name,
+            vendorItemName: item.name,
             kind: item.kind,
-            priceArs: item.priceArs.toFixed(2),
+            vendorCostAmount: item.priceArs.toFixed(2),
+            vendorCostCurrency: 'ARS',
             maxQuantity: item.maxQuantity,
-            rocketpassAvailable: item.available,
+            vendorAvailable: item.available,
+            regionRequired: item.kind === 'gift',
             lastSyncedAt: syncedAt,
           })
           .onConflictDoUpdate({
             target: itemCatalog.sku,
             set: {
-              rocketpassName: item.name,
+              vendorItemName: item.name,
               kind: item.kind,
-              priceArs: item.priceArs.toFixed(2),
+              vendorCostAmount: item.priceArs.toFixed(2),
+              vendorCostCurrency: 'ARS',
               maxQuantity: item.maxQuantity,
-              rocketpassAvailable: item.available,
+              vendorAvailable: item.available,
+              regionRequired: item.kind === 'gift',
               lastSyncedAt: syncedAt,
               updatedAt: syncedAt,
             },

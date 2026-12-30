@@ -13,6 +13,7 @@ import {
   expireOverduePayments,
   fulfillItemOrder,
   fulfillOrder,
+  fulfillSixoffItemOrder,
   grantCompletedGiveawayPrizes,
   grantCompletedRewardOrders,
   holdForManualFulfillment,
@@ -22,12 +23,14 @@ import {
   pollPendingOrders,
   reconcilePendingGatewayPayments,
   reconcilePendingItemOrders,
+  reconcilePendingSixoffItemOrders,
   reportConversions,
   sendExpiryReminders,
   summariseSync,
   syncCatalog,
   syncLevelPass,
   syncRocketPassCatalog,
+  syncSixoffCatalog,
 } from '@levelup/engine';
 import type {
   Alerter,
@@ -56,6 +59,12 @@ import type {
   RocketPassSyncResult,
   SeasonCloseResult,
   SeasonStore,
+  SixoffFulfillmentStore,
+  SixoffOrderClient,
+  SixoffOrderStatusCheck,
+  SixoffReconcileStore,
+  SixoffSyncDeps,
+  SixoffSyncResult,
   StuckPaymentStore,
 } from '@levelup/engine';
 import type { ProviderName, TopupProvider, UsdTenK } from '@levelup/provider';
@@ -123,6 +132,13 @@ export interface RunnerDeps {
    * all, same as `rocketpass` being null everywhere else in this file.
    */
   itemReconcile: { store: ItemReconcileStore; client: ItemOrderStatusCheck } | null;
+  /**
+   * SixoFF's own equivalent of `itemReconcile` — except for SixoFF, this is
+   * the *only* way an order ever settles (no webhook at all, see
+   * `item-fulfillment-sixoff.ts`'s module doc comment), not a webhook-gap
+   * fallback. Null when SixoFF isn't configured on this deployment at all.
+   */
+  sixoffReconcile: { store: SixoffReconcileStore; client: SixoffOrderStatusCheck } | null;
 }
 
 /**
@@ -323,6 +339,77 @@ export async function runItemFulfillmentLoop(
   return { processed };
 }
 
+export interface SixoffItemFulfillmentRunnerDeps {
+  queue: { claimNext(staleAfterMs: number): Promise<{ id: string; orderNumber: string; recovered: boolean } | null> };
+  store: SixoffFulfillmentStore;
+  client: SixoffOrderClient;
+  alerter: Alerter;
+  config: { maxAttempts: number; staleOrderMs: number; idlePollMs: number };
+}
+
+/**
+ * SixoFF's own equivalent of `runItemFulfillmentLoop` — claim and place item
+ * orders until asked to stop. Deliberately a separate loop from RocketPass's,
+ * same reasoning as every other parallel SixoFF module: different queue
+ * (`DrizzleSixoffFulfillmentStore.claimNext`, scoped to `vendor = 'sixoff'`),
+ * so there is nothing to share beyond the loop's own shape.
+ */
+export async function runSixoffItemFulfillmentLoop(
+  deps: SixoffItemFulfillmentRunnerDeps,
+  signal: ShutdownSignal,
+  options: { maxIterations?: number } = {},
+): Promise<{ processed: number }> {
+  const { queue, store, client, alerter, config } = deps;
+  let processed = 0;
+  let iterations = 0;
+
+  while (!signal.requested) {
+    if (options.maxIterations !== undefined && iterations >= options.maxIterations) break;
+    iterations++;
+
+    let claimed;
+    try {
+      claimed = await queue.claimNext(config.staleOrderMs);
+    } catch (err) {
+      console.error(`[worker] Could not claim a SixoFF item order: ${String(err)}`);
+      await sleep(config.idlePollMs);
+      continue;
+    }
+
+    if (!claimed) {
+      await sleep(config.idlePollMs);
+      continue;
+    }
+
+    if (claimed.recovered) {
+      console.warn(`[worker] Recovered abandoned SixoFF item order ${claimed.orderNumber}`);
+    }
+
+    try {
+      const outcome = await fulfillSixoffItemOrder(
+        { store, client, alerter, config: { maxAttempts: config.maxAttempts } },
+        claimed.id,
+      );
+      processed++;
+      console.log(
+        outcome.kind === 'applied'
+          ? `[worker] sixoff item ${claimed.orderNumber} -> ${outcome.decision.itemStatus}`
+          : `[worker] sixoff item ${claimed.orderNumber} already placed — leaving for the poller`,
+      );
+    } catch (err) {
+      // Stays `processing`; the staleness window brings it back — same
+      // reasoning as the diamond/RocketPass loops above.
+      console.error(`[worker] SixoFF item order ${claimed.orderNumber} threw: ${String(err)}`);
+      await alerter.send('critical', 'SixoFF item fulfilment threw an unexpected error', {
+        orderNumber: claimed.orderNumber,
+        error: String(err),
+      });
+    }
+  }
+
+  return { processed };
+}
+
 /** Poll PENDING orders, recover dead-worker items, watch the wallet. */
 export async function runSweepOnce(deps: RunnerDeps): Promise<void> {
   const { store, providers, lock, alerter, config, isEmergencyMode } = deps;
@@ -378,6 +465,7 @@ export async function runSweepOnce(deps: RunnerDeps): Promise<void> {
   // continuously, every tick, well before any deadline — not this ordering.
   await runGatewayReconcile(deps);
   await runItemReconcile(deps);
+  await runSixoffItemReconcile(deps);
 
   try {
     // Retires orders nobody ever paid for. Cheap, and it is what frees a Mega
@@ -506,6 +594,31 @@ export async function runItemReconcile(deps: RunnerDeps): Promise<void> {
     }
   } catch (err) {
     console.error(`[sweep] item-reconcile failed: ${String(err)}`);
+  }
+}
+
+/**
+ * SixoFF's own equivalent of `runItemReconcile` — except for SixoFF, polling
+ * is the *only* settlement path (no webhook at all), not a gap-filling
+ * fallback for one. A no-op when SixoFF isn't configured on this deployment.
+ */
+export async function runSixoffItemReconcile(deps: RunnerDeps): Promise<void> {
+  const { sixoffReconcile, config, alerter } = deps;
+  if (!sixoffReconcile) return;
+
+  try {
+    const result = await reconcilePendingSixoffItemOrders(
+      { store: sixoffReconcile.store, client: sixoffReconcile.client, alerter, config: { maxAttempts: config.fulfillment.maxAttempts } },
+      { olderThanMs: config.sweeps.minAgeMs, limit: config.sweeps.batchSize },
+    );
+    if (result.examined > 0) {
+      console.log(
+        `[sweep] sixoff-reconcile examined ${result.examined}: ` +
+          `${result.settled} settled, ${result.stillPending} still pending, ${result.errored} errored`,
+      );
+    }
+  } catch (err) {
+    console.error(`[sweep] sixoff-reconcile failed: ${String(err)}`);
   }
 }
 
@@ -782,6 +895,32 @@ export async function runRocketPassSync(
     return result;
   } catch (err) {
     console.error(`[rocketpass] Catalog sync failed: ${String(err)}`);
+    return null;
+  }
+}
+
+/**
+ * SixoFF catalog sync. There is no wallet/balance figure to alert on (see
+ * `item-fulfillment-sixoff.ts`'s module doc comment — `GET /v2/me` reports no
+ * balance) — the one thing worth alerting on instead is an allowed SKU that
+ * has gone missing from SixoFF's own catalog response.
+ */
+export async function runSixoffSync(deps: SixoffSyncDeps & { alerter: Alerter }): Promise<SixoffSyncResult | null> {
+  try {
+    const result = await syncSixoffCatalog(deps);
+    if (result.synced > 0) {
+      console.log(`[sixoff] synced ${result.synced} item(s)`);
+    }
+
+    if (result.missing.length > 0) {
+      await deps.alerter.send('warn', 'SixoFF catalog is missing expected SKUs', {
+        missing: result.missing.join(', '),
+      });
+    }
+
+    return result;
+  } catch (err) {
+    console.error(`[sixoff] Catalog sync failed: ${String(err)}`);
     return null;
   }
 }

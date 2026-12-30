@@ -1,11 +1,12 @@
 /**
- * Admin-facing reads/writes over the RocketPass item catalog.
+ * Admin-facing reads/writes over the item catalog — vendor-agnostic as of
+ * 2026-12-30, shared by RocketPass and SixoFF rows alike.
  *
- * Separate from `rocketpass-catalog-store.ts`, which is the worker's
- * sync-only writer (`upsertCatalog`) — this is additive, never touched by
- * the sync loop. The one field the sync loop and this store both care about,
- * `displayName`, is written here on purpose and never by the sync (see that
- * file's own doc comment on why).
+ * Separate from `rocketpass-catalog-store.ts`/`sixoff-catalog-store.ts`,
+ * which are each vendor's sync-only writer (`upsertCatalog`) — this is
+ * additive, never touched by the sync loop. The one field the sync loop and
+ * this store both care about, `displayName`, is written here on purpose and
+ * never by the sync (see those files' own doc comments on why).
  */
 
 import { asc, eq } from 'drizzle-orm';
@@ -14,19 +15,21 @@ import { itemCatalog, itemStock } from '../schema.js';
 
 export interface AdminItemRow {
   sku: string;
+  vendor: 'rocketpass' | 'sixoff';
   displayName: string;
-  rocketpassName: string;
+  vendorItemName: string;
   kind: 'gift' | 'membership';
-  priceArs: number;
+  vendorCostAmount: number;
+  vendorCostCurrency: string;
   /** Admin-set sale price in MXN cents, like `combos.priceMxnCents`. Null until set — see schema comment. */
   priceMxnCents: number | null;
   maxQuantity: number;
   /** LevelUp's own minimum order quantity — admin-set, never vendor-synced. See schema's own doc comment. */
   minQuantity: number;
   active: boolean;
-  rocketpassAvailable: boolean;
+  vendorAvailable: boolean;
   lastSyncedAt: Date | null;
-  /** Region code -> quantity. Empty for `kind === 'membership'`. */
+  /** Region code -> quantity. Empty for `kind === 'membership'` and for any vendor with no per-region stock. */
   stockByRegion: Record<string, number>;
 }
 
@@ -38,15 +41,17 @@ export class DrizzleItemCatalogAdminStore {
       .select({
         id: itemCatalog.id,
         sku: itemCatalog.sku,
+        vendor: itemCatalog.vendor,
         displayName: itemCatalog.displayName,
-        rocketpassName: itemCatalog.rocketpassName,
+        vendorItemName: itemCatalog.vendorItemName,
         kind: itemCatalog.kind,
-        priceArs: itemCatalog.priceArs,
+        vendorCostAmount: itemCatalog.vendorCostAmount,
+        vendorCostCurrency: itemCatalog.vendorCostCurrency,
         priceMxnCents: itemCatalog.priceMxnCents,
         maxQuantity: itemCatalog.maxQuantity,
         minQuantity: itemCatalog.minQuantity,
         active: itemCatalog.active,
-        rocketpassAvailable: itemCatalog.rocketpassAvailable,
+        vendorAvailable: itemCatalog.vendorAvailable,
         lastSyncedAt: itemCatalog.lastSyncedAt,
       })
       .from(itemCatalog)
@@ -67,15 +72,17 @@ export class DrizzleItemCatalogAdminStore {
 
     return rows.map((r) => ({
       sku: r.sku,
+      vendor: r.vendor,
       displayName: r.displayName,
-      rocketpassName: r.rocketpassName,
+      vendorItemName: r.vendorItemName,
       kind: r.kind,
-      priceArs: Number(r.priceArs),
+      vendorCostAmount: Number(r.vendorCostAmount),
+      vendorCostCurrency: r.vendorCostCurrency,
       priceMxnCents: r.priceMxnCents,
       maxQuantity: r.maxQuantity,
       minQuantity: r.minQuantity,
       active: r.active,
-      rocketpassAvailable: r.rocketpassAvailable,
+      vendorAvailable: r.vendorAvailable,
       lastSyncedAt: r.lastSyncedAt,
       stockByRegion: stockById.get(r.id) ?? {},
     }));

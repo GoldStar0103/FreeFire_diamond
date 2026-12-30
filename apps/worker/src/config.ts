@@ -41,6 +41,19 @@ export interface WorkerConfig {
      */
     lowBalanceArs: number;
   } | null;
+  /**
+   * Null unless `SIXOFF_API_KEY` is set — the catalog sync and item
+   * fulfillment simply never run without it, same shape as `rocketpass`.
+   * Use an `sf_test_...` key until this vendor is ready to go live — sandbox
+   * returns the same shapes but never charges or ships. No low-balance
+   * alert here, unlike RocketPass's `lowBalanceArs` — SixoFF's `GET /v2/me`
+   * reports no account balance to watch, confirmed live 2026-12-30.
+   */
+  sixoff: {
+    baseUrl: string;
+    apiKey: string;
+    syncIntervalMs: number;
+  } | null;
   fulfillment: {
     maxAttempts: number;
     /** An order left `processing` longer than this is treated as abandoned. */
@@ -188,6 +201,16 @@ export function loadConfig(): WorkerConfig {
           // starting point (comfortably above a single Booyah Pass/crate),
           // adjustable without a code change later.
           lowBalanceArs: number('ROCKETPASS_LOW_BALANCE_ARS', 50_000),
+        }
+      : null,
+    sixoff: process.env.SIXOFF_API_KEY
+      ? {
+          baseUrl: process.env.SIXOFF_BASE_URL ?? 'https://api.sixofire.net/v2',
+          apiKey: process.env.SIXOFF_API_KEY,
+          // Same rationale as RocketPass's own short sync interval — no
+          // per-region stock to go stale here, but price/availability still
+          // can.
+          syncIntervalMs: number('SIXOFF_SYNC_INTERVAL_MS', 5 * 60_000),
         }
       : null,
     fulfillment: {

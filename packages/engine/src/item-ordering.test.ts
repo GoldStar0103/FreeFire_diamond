@@ -10,14 +10,17 @@ import {
 const evoCrate = (overrides: Partial<ItemForOrder> = {}): ItemForOrder => ({
   id: 'item-1',
   sku: 'crate',
+  vendor: 'rocketpass',
   displayName: 'Evo Crate',
   kind: 'gift',
-  priceArs: 1000,
+  vendorCostAmount: 1000,
+  vendorCostCurrency: 'ARS',
   priceMxnCents: 2100,
   maxQuantity: 10,
   minQuantity: 1,
   active: true,
-  rocketpassAvailable: true,
+  vendorAvailable: true,
+  regionRequired: true,
   stockByRegion: { US: 5, SAC: 5 },
   ...overrides,
 });
@@ -25,14 +28,35 @@ const evoCrate = (overrides: Partial<ItemForOrder> = {}): ItemForOrder => ({
 const weeklyMembership = (overrides: Partial<ItemForOrder> = {}): ItemForOrder => ({
   id: 'item-2',
   sku: 'weekly',
+  vendor: 'rocketpass',
   displayName: 'Booyah Weekly',
   kind: 'membership',
-  priceArs: 2000,
+  vendorCostAmount: 2000,
+  vendorCostCurrency: 'ARS',
   priceMxnCents: 4200,
   maxQuantity: 1,
   minQuantity: 1,
   active: true,
-  rocketpassAvailable: true,
+  vendorAvailable: true,
+  regionRequired: false,
+  stockByRegion: {},
+  ...overrides,
+});
+
+const sixoffFragment = (overrides: Partial<ItemForOrder> = {}): ItemForOrder => ({
+  id: 'item-3',
+  sku: '17729',
+  vendor: 'sixoff',
+  displayName: 'Evo Shard (SixoFF)',
+  kind: 'gift',
+  vendorCostAmount: 0.033,
+  vendorCostCurrency: 'USD',
+  priceMxnCents: 10,
+  maxQuantity: 2000,
+  minQuantity: 1,
+  active: true,
+  vendorAvailable: true,
+  regionRequired: false,
   stockByRegion: {},
   ...overrides,
 });
@@ -100,8 +124,8 @@ describe('createItemOrder', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('rejects an item RocketPass itself no longer reports available', async () => {
-    const { store } = harness(evoCrate({ rocketpassAvailable: false }));
+  it('rejects an item its vendor itself no longer reports available', async () => {
+    const { store } = harness(evoCrate({ vendorAvailable: false }));
     const result = await createItemOrder({ store, arsRate: 0.015 }, baseInput);
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -140,12 +164,26 @@ describe('createItemOrder', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('requires a region for a gift-kind item', async () => {
+  it('requires a region for an item with regionRequired', async () => {
     const { store } = harness(evoCrate());
     const result = await createItemOrder({ store, arsRate: 0.015 }, { ...baseInput, region: null });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.failure.code).toBe('REGION_REQUIRED');
+  });
+
+  it('never requires a region for a SixoFF gift-kind item (regionRequired: false)', async () => {
+    const { store } = harness(sixoffFragment());
+    const result = await createItemOrder(
+      { store, arsRate: 0.015, usdRate: 17 },
+      { ...baseInput, sku: '17729', region: null },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.order.item.region).toBeNull();
+    expect(result.order.item.vendor).toBe('sixoff');
+    // cost: 0.033 USD * 17 = 0.561 MXN = 56 cents/unit (rounded), x2 quantity in unitCostMxnCents is per-unit so just assert per-unit math
+    expect(result.order.item.unitCostMxnCents).toBe(Math.round(0.033 * 17 * 100));
   });
 
   it('rejects a quantity over the mirrored stock for that region', async () => {
@@ -173,5 +211,12 @@ describe('createItemOrder', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.failure.code).toBe('INVALID_PLAYER_ID');
+  });
+
+  it('throws rather than silently mispricing a USD-denominated item with no usdRate supplied', async () => {
+    const { store } = harness(sixoffFragment());
+    await expect(createItemOrder({ store, arsRate: 0.015 }, { ...baseInput, sku: '17729' })).rejects.toThrow(
+      /usdRate is required/,
+    );
   });
 });

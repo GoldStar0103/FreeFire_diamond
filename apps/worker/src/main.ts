@@ -23,6 +23,8 @@ import {
   DrizzleRecoveryStore,
   DrizzleRocketPassCatalogStore,
   DrizzleSeasonStore,
+  DrizzleSixoffCatalogStore,
+  DrizzleSixoffFulfillmentStore,
   getEmergencyMode,
   PostgresAdvisoryLock,
   saveEmergencyMode,
@@ -41,6 +43,7 @@ import {
   type UsdTenK,
 } from '@levelup/provider';
 import { RocketPassClient } from '@levelup/rocketpass';
+import { SixoffClient } from '@levelup/sixoff';
 import { ConsoleAlerter, TelegramAlerter } from './alerter.js';
 import { loadConfig } from './config.js';
 import { startHeartbeat } from './heartbeat.js';
@@ -61,6 +64,8 @@ import {
   runRewardDelivery,
   runRocketPassSync,
   runSeasonClose,
+  runSixoffItemFulfillmentLoop,
+  runSixoffSync,
   runSweepOnce,
   ShutdownSignal,
   type RunnerDeps,
@@ -247,6 +252,19 @@ async function main(): Promise<void> {
       }
     : null;
 
+  // Module 3's second vendor, SixoFF. Null until `SIXOFF_API_KEY` is set.
+  // No `itemQueue` of its own — `DrizzleSixoffFulfillmentStore` implements
+  // `claimNext` directly, same shape as `DrizzleItemOrderQueue` but scoped to
+  // `vendor = 'sixoff'` (see that store's own doc comment).
+  const sixoff = config.sixoff
+    ? {
+        client: new SixoffClient({ apiKey: config.sixoff.apiKey, baseUrl: config.sixoff.baseUrl }),
+        catalogStore: new DrizzleSixoffCatalogStore(db),
+        itemStore: new DrizzleSixoffFulfillmentStore(db),
+        alerter,
+      }
+    : null;
+
   const deps: RunnerDeps = {
     queue: new DrizzleOrderQueue(db),
     store: new DrizzleRecoveryStore(db),
@@ -266,6 +284,7 @@ async function main(): Promise<void> {
       stripe: buildStripeCheck(),
     },
     itemReconcile: rocketpass ? { store: rocketpass.itemStore, client: rocketpass.client } : null,
+    sixoffReconcile: sixoff ? { store: sixoff.itemStore, client: sixoff.client } : null,
   };
 
   const catalogSchedule = new CatalogSyncSchedule(config.catalogSync.intervalMs);
@@ -338,6 +357,7 @@ async function main(): Promise<void> {
       // ordinary fulfilment loop above, not here.
       await runGiveawayPrizeDelivery({ store: giveawayStore }, config.levelPass.batchSize);
       if (rocketpass) await runRocketPassSync(rocketpass);
+      if (sixoff) await runSixoffSync({ client: sixoff.client, store: sixoff.catalogStore, alerter });
       // A beat per completed sweep, on top of the timer's. The timer proves the
       // event loop turns; this proves the sweep itself is still coming round.
       heartbeat.beat();
@@ -369,13 +389,35 @@ async function main(): Promise<void> {
       )
     : Promise.resolve({ processed: 0 });
 
+  // A fourth concurrent loop, only when SixoFF is configured — its own
+  // store/claimNext already scopes to `vendor = 'sixoff'`, so it never
+  // competes with the RocketPass loop above for the same row.
+  const sixoffItems = sixoff
+    ? runSixoffItemFulfillmentLoop(
+        {
+          queue: sixoff.itemStore,
+          store: sixoff.itemStore,
+          client: sixoff.client,
+          alerter,
+          config: {
+            maxAttempts: config.fulfillment.maxAttempts,
+            staleOrderMs: config.fulfillment.staleOrderMs,
+            idlePollMs: config.fulfillment.idlePollMs,
+          },
+        },
+        signal,
+      )
+    : Promise.resolve({ processed: 0 });
+
   try {
     const { processed } = await runFulfillmentLoop(deps, signal);
     await sweeps;
     const { processed: itemsProcessed } = await items;
+    const { processed: sixoffItemsProcessed } = await sixoffItems;
     console.log(
       `[worker] Stopped after processing ${processed} order(s)` +
-        (rocketpass ? ` and ${itemsProcessed} item order(s)` : ''),
+        (rocketpass ? ` and ${itemsProcessed} item order(s)` : '') +
+        (sixoff ? ` and ${sixoffItemsProcessed} sixoff item order(s)` : ''),
     );
   } finally {
     // Stop beating before the connection closes, so a crash cannot leave a

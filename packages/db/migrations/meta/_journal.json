@@ -197,6 +197,13 @@
       "when": 1797971723691,
       "tag": "0027_sparkling_the_call",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798648637982,
+      "tag": "0028_sixoff_vendor_items",
+      "breakpoints": true
     }
   ]
 }

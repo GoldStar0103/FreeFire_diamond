@@ -105,7 +105,7 @@ async function seedItemOrder(opts: {
     region: opts.region === undefined ? 'SAC' : opts.region,
     unitPriceSnapshotCents: 10_000,
     fulfillmentStatus: opts.fulfillmentStatus ?? 'pending',
-    rocketpassOrderId: opts.rocketpassOrderId ?? null,
+    vendorOrderId: opts.rocketpassOrderId ?? null,
     createdAt: raw`now() - make_interval(secs => ${opts.ageSeconds ?? 0})`,
     updatedAt: raw`now() - make_interval(secs => ${opts.ageSeconds ?? 0})`,
   });
@@ -224,7 +224,7 @@ describe.skipIf(!PG_AVAILABLE)('DrizzleItemFulfillmentStore', () => {
     });
 
     const [item] = await db.select().from(itemOrderDetails).where(eq(itemOrderDetails.orderId, order.id));
-    expect(item).toMatchObject({ fulfillmentStatus: 'delivered', rocketpassOrderId: 'ORD-1' });
+    expect(item).toMatchObject({ fulfillmentStatus: 'delivered', vendorOrderId: 'ORD-1' });
 
     const [row] = await db.select().from(orders).where(eq(orders.id, order.id));
     expect(row?.status).toBe('completed');

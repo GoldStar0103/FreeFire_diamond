@@ -55,20 +55,23 @@ beforeEach(async () => {
 });
 
 async function seedCrate(
-  overrides: Partial<{ active: boolean; rocketpassAvailable: boolean; priceMxnCents: number | null }> = {},
+  overrides: Partial<{ active: boolean; vendorAvailable: boolean; priceMxnCents: number | null }> = {},
 ) {
   const [row] = await db
     .insert(itemCatalog)
     .values({
       sku: 'crate',
+      vendor: 'rocketpass',
       displayName: 'Evo Crate',
-      rocketpassName: 'Universal Evo Token Crate',
+      vendorItemName: 'Universal Evo Token Crate',
       kind: 'gift',
-      priceArs: '1000.00',
+      vendorCostAmount: '1000.00',
+      vendorCostCurrency: 'ARS',
       priceMxnCents: overrides.priceMxnCents === undefined ? 2100 : overrides.priceMxnCents,
       maxQuantity: 10,
       active: overrides.active ?? true,
-      rocketpassAvailable: overrides.rocketpassAvailable ?? true,
+      vendorAvailable: overrides.vendorAvailable ?? true,
+      regionRequired: true,
     })
     .returning();
   await db.insert(itemStock).values([
@@ -79,7 +82,7 @@ async function seedCrate(
 }
 
 describe.skipIf(!PG_AVAILABLE)('listStorefrontItems', () => {
-  it('uses the admin-typed sale price, never leaking the ARS figure', async () => {
+  it('uses the admin-typed sale price, never leaking the vendor cost figure', async () => {
     await seedCrate();
     const items = await listStorefrontItems(db);
     expect(items).toHaveLength(1);
@@ -89,7 +92,7 @@ describe.skipIf(!PG_AVAILABLE)('listStorefrontItems', () => {
       salePriceMxnCents: 2100,
       stockByRegion: { US: 5, SAC: 0 },
     });
-    expect(items[0]).not.toHaveProperty('priceArs');
+    expect(items[0]).not.toHaveProperty('vendorCostAmount');
   });
 
   it('excludes an item the admin turned off', async () => {
@@ -97,8 +100,8 @@ describe.skipIf(!PG_AVAILABLE)('listStorefrontItems', () => {
     expect(await listStorefrontItems(db)).toHaveLength(0);
   });
 
-  it('excludes an item RocketPass itself no longer reports available', async () => {
-    await seedCrate({ rocketpassAvailable: false });
+  it('excludes an item its vendor itself no longer reports available', async () => {
+    await seedCrate({ vendorAvailable: false });
     expect(await listStorefrontItems(db)).toHaveLength(0);
   });
 

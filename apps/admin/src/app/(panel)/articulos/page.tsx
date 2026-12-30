@@ -1,4 +1,5 @@
-import { DrizzleItemCatalogAdminStore, getArsRate } from '@levelup/db';
+import { DrizzleItemCatalogAdminStore, getArsRate, getFxRate } from '@levelup/db';
+import { resolveVendorRate } from '@levelup/engine';
 import { getDb } from '../../../lib/db';
 import { requireSession } from '../../../lib/session';
 import { mxn } from '../../../lib/format';
@@ -7,6 +8,7 @@ import { renameItem, setItemMinQuantity, setItemPrice, toggleItemActive } from '
 export const dynamic = 'force-dynamic';
 
 const KIND_LABEL: Record<'gift' | 'membership', string> = { gift: 'Artículo', membership: 'Membresía' };
+const VENDOR_LABEL: Record<'rocketpass' | 'sixoff', string> = { rocketpass: 'RocketPass', sixoff: 'SixoFF' };
 
 function stockLabel(stockByRegion: Record<string, number>): string {
   const entries = Object.entries(stockByRegion);
@@ -23,32 +25,35 @@ export default async function ArticulosAdminPage({
   const { motivo, sku: motivoSku, max: motivoMax } = await searchParams;
 
   const db = getDb();
-  const [items, arsRate] = await Promise.all([
+  const [items, arsRate, usdRate] = await Promise.all([
     new DrizzleItemCatalogAdminStore(db).listItemsForAdmin(),
     getArsRate(db),
+    getFxRate(db),
   ]);
 
   return (
     <>
-      <h1 style={{ marginBottom: 0 }}>Artículos (RocketPass)</h1>
+      <h1 style={{ marginBottom: 0 }}>Artículos (RocketPass + SixoFF)</h1>
       <p className="subtitle">
-        El catálogo se sincroniza solo desde RocketPass. El costo se calcula solo (precio ARS del
-        proveedor × tipo de cambio de <a href="/ajustes">Ajustes</a>, ahora mismo {arsRate} MXN por
-        ARS) — tú escribes el precio al cliente de cada artículo, igual que en Combos.
+        El catálogo se sincroniza solo desde cada proveedor. El costo se calcula solo (precio del
+        proveedor en su moneda × tipo de cambio de <a href="/ajustes">Ajustes</a> — ahora mismo{' '}
+        {arsRate} MXN por ARS, {usdRate} MXN por USD) — tú escribes el precio al cliente de cada
+        artículo, igual que en Combos.
       </p>
 
       {motivo === 'min_excede_max' && (
         <div className="alert bad">
           No se guardó: la compra mínima de <b>{motivoSku}</b> no puede ser mayor que su compra
-          máxima actual (<b>{motivoMax}</b>, reportada por RocketPass). Revisa la columna "Compra
+          máxima actual (<b>{motivoMax}</b>, reportada por el proveedor). Revisa la columna "Compra
           máxima" antes de intentar de nuevo.
         </div>
       )}
 
       {items.length === 0 && (
         <div className="alert warn">
-          Todavía no hay nada sincronizado. Revisa que <code>ROCKETPASS_API_KEY</code> esté
-          configurada y que el worker haya corrido al menos una sincronización.
+          Todavía no hay nada sincronizado. Revisa que <code>ROCKETPASS_API_KEY</code> y/o{' '}
+          <code>SIXOFF_API_KEY</code> estén configuradas y que el worker haya corrido al menos una
+          sincronización.
         </div>
       )}
 
@@ -57,7 +62,8 @@ export default async function ArticulosAdminPage({
           <thead>
             <tr>
               <th>Nombre en la tienda</th>
-              <th>SKU / nombre RocketPass</th>
+              <th>Proveedor</th>
+              <th>SKU / nombre del proveedor</th>
               <th>Tipo</th>
               <th className="num">Costo</th>
               <th className="num">Precio al cliente</th>
@@ -65,14 +71,15 @@ export default async function ArticulosAdminPage({
               <th className="num">Compra mínima</th>
               <th className="num">Compra máxima</th>
               <th>Stock</th>
-              <th>Disponible en RocketPass</th>
+              <th>Disponible en el proveedor</th>
               <th>Estado</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {items.map((item) => {
-              const costMxnCents = Math.round(item.priceArs * arsRate * 100);
+              const vendorRate = resolveVendorRate(item.vendorCostCurrency as 'ARS' | 'USD', { arsRate, usdRate });
+              const costMxnCents = Math.round(item.vendorCostAmount * vendorRate * 100);
               const marginMxnCents = item.priceMxnCents == null ? null : item.priceMxnCents - costMxnCents;
               const marginPct =
                 marginMxnCents != null && item.priceMxnCents ? (marginMxnCents / item.priceMxnCents) * 100 : null;
@@ -87,16 +94,22 @@ export default async function ArticulosAdminPage({
                       </button>
                     </form>
                   </td>
+                  <td>
+                    <span className="badge muted">{VENDOR_LABEL[item.vendor]}</span>
+                  </td>
                   <td style={{ color: 'var(--muted)' }}>
                     {item.sku}
                     <br />
-                    <small>{item.rocketpassName}</small>
+                    <small>{item.vendorItemName}</small>
                   </td>
                   <td>{KIND_LABEL[item.kind]}</td>
                   <td className="num" style={{ color: 'var(--muted)' }}>
                     {mxn(costMxnCents)}
                     <br />
-                    <small>${item.priceArs.toFixed(2)} ARS</small>
+                    <small>
+                      ${item.vendorCostAmount.toFixed(item.vendorCostCurrency === 'USD' ? 4 : 2)}{' '}
+                      {item.vendorCostCurrency}
+                    </small>
                   </td>
                   <td className="num">
                     <form action={setItemPrice} className="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
@@ -147,7 +160,7 @@ export default async function ArticulosAdminPage({
                   </td>
                   <td>{stockLabel(item.stockByRegion)}</td>
                   <td>
-                    {item.rocketpassAvailable ? (
+                    {item.vendorAvailable ? (
                       <span className="badge ok">Sí</span>
                     ) : (
                       <span className="badge bad">No</span>

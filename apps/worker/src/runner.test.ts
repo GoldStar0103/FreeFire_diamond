@@ -15,6 +15,8 @@ import type {
   OverduePayment,
   RecoveryStore,
   RocketPassOrderClient,
+  SixoffFulfillmentStore,
+  SixoffOrderClient,
   StalledItem,
   StoredProduct,
   StuckGatewayPayment,
@@ -33,6 +35,9 @@ import {
   runItemFulfillmentLoop,
   runItemReconcile,
   runRocketPassSync,
+  runSixoffItemFulfillmentLoop,
+  runSixoffItemReconcile,
+  runSixoffSync,
   runSweepOnce,
   ShutdownSignal,
   type RunnerDeps,
@@ -142,6 +147,10 @@ function harness(
     // its own behavior is covered directly in @levelup/engine's
     // item-reconcile.test.ts and runItemReconcile's own test below.
     itemReconcile: null,
+    // SixoFF not configured in these tests — the sweep step is a no-op; its
+    // own behavior is covered directly in @levelup/engine's
+    // item-reconcile-sixoff.test.ts and runSixoffItemReconcile's own test below.
+    sixoffReconcile: null,
   };
   return { deps, queue, store, catalog, alerter, provider, centralOneProvider };
 }
@@ -373,6 +382,103 @@ describe('runItemFulfillmentLoop', () => {
     );
 
     await runItemFulfillmentLoop(deps, signal, { maxIterations: 5 });
+    expect(queue.claimNext).toHaveBeenCalledTimes(1);
+  });
+});
+
+function sixoffItemHarness(
+  claims: Array<{ id: string; orderNumber: string; recovered: boolean } | null>,
+  respond: (orderId: string) => Promise<{ id: string; status: 'completed' | 'failed' | 'pending' }>,
+) {
+  const alerter = new MemoryAlerter();
+  const queue = { claimNext: vi.fn(async () => claims.shift() ?? null) };
+  const applied: unknown[] = [];
+  const store: SixoffFulfillmentStore = {
+    loadSixoffItemOrder: async (id) => ({
+      id,
+      orderNumber: 'LU-SIXOFF-1',
+      playerId: '7288567050',
+      productId: 76828,
+      itemName: 'Pase Booyah',
+      quantity: 1,
+      fulfillmentStatus: 'pending',
+      vendorOrderId: null,
+      attemptCount: 0,
+    }),
+    markSending: async () => undefined,
+    applyDecision: async (id, decision) => {
+      applied.push({ id, decision });
+    },
+  };
+  const client: SixoffOrderClient = { createOrder: async (input) => respond(input.playerId) };
+  const deps = {
+    queue,
+    store,
+    client,
+    alerter,
+    config: { maxAttempts: 3, staleOrderMs: 300_000, idlePollMs: 1 },
+  };
+  return { deps, queue, alerter, applied };
+}
+
+describe('runSixoffItemFulfillmentLoop', () => {
+  it('claims and places a SixoFF item order', async () => {
+    const { deps, applied } = sixoffItemHarness(
+      [{ id: 'sixoff-order-1', orderNumber: 'LU-SIXOFF-1', recovered: false }],
+      async () => ({ id: 'SF-ORD-1', status: 'completed' }),
+    );
+
+    const result = await runSixoffItemFulfillmentLoop(deps, new ShutdownSignal(), { maxIterations: 2 });
+
+    expect(result.processed).toBe(1);
+    expect(applied).toEqual([
+      {
+        id: 'sixoff-order-1',
+        decision: expect.objectContaining({ itemStatus: 'delivered', orderStatus: 'completed' }),
+      },
+    ]);
+  });
+
+  it('idles without error when the queue is empty', async () => {
+    const { deps, queue } = sixoffItemHarness([], async () => ({ id: 'SF-ORD-1', status: 'completed' }));
+
+    const result = await runSixoffItemFulfillmentLoop(deps, new ShutdownSignal(), { maxIterations: 3 });
+
+    expect(result.processed).toBe(0);
+    expect(queue.claimNext).toHaveBeenCalledTimes(3);
+  });
+
+  it('alerts and keeps the order processing (not failed) when fulfillment throws unexpectedly', async () => {
+    const { deps, alerter } = sixoffItemHarness(
+      [{ id: 'sixoff-order-1', orderNumber: 'LU-SIXOFF-1', recovered: false }],
+      async () => {
+        throw new Error('boom');
+      },
+    );
+    deps.store.loadSixoffItemOrder = async () => {
+      throw new Error('boom');
+    };
+
+    const result = await runSixoffItemFulfillmentLoop(deps, new ShutdownSignal(), { maxIterations: 1 });
+
+    expect(result.processed).toBe(0);
+    expect(alerter.has('critical')).toBe(true);
+  });
+
+  it('stops claiming once shutdown is requested', async () => {
+    const signal = new ShutdownSignal();
+    const { deps, queue } = sixoffItemHarness(
+      [
+        { id: 'sixoff-order-1', orderNumber: 'LU-SIXOFF-1', recovered: false },
+        { id: 'sixoff-order-2', orderNumber: 'LU-SIXOFF-2', recovered: false },
+      ],
+      async () => {
+        signal.stop();
+        return { id: 'SF-ORD-1', status: 'completed' };
+      },
+    );
+
+    await runSixoffItemFulfillmentLoop(deps, signal, { maxIterations: 5 });
     expect(queue.claimNext).toHaveBeenCalledTimes(1);
   });
 });
@@ -910,6 +1016,76 @@ describe('runItemReconcile', () => {
   });
 });
 
+describe('runSixoffItemReconcile', () => {
+  it('does nothing when SixoFF is not configured on this deployment', async () => {
+    const { deps } = harness([]);
+    const getOrder = vi.fn();
+
+    await runSixoffItemReconcile({ ...deps, sixoffReconcile: null });
+
+    expect(getOrder).not.toHaveBeenCalled();
+  });
+
+  it('settles a SixoFF item order now reported completed, using the sweep config knobs', async () => {
+    const { deps } = harness([]);
+    const applyDecision = vi.fn(async () => undefined);
+    const store = {
+      listPendingSixoffItemOrders: vi.fn(async () => [
+        { orderId: 'order-9', orderNumber: 'LU-261230-AB12', vendorOrderId: 'sf-abc', attemptCount: 1 },
+      ]),
+      applyDecision,
+    };
+    const getOrder = vi.fn(async () => ({ status: 'completed' as const }));
+
+    await runSixoffItemReconcile({ ...deps, sixoffReconcile: { store, client: { getOrder } } });
+
+    expect(store.listPendingSixoffItemOrders).toHaveBeenCalledWith({
+      olderThanMs: deps.config.sweeps.minAgeMs,
+      limit: deps.config.sweeps.batchSize,
+    });
+    expect(getOrder).toHaveBeenCalledWith('sf-abc');
+    expect(applyDecision).toHaveBeenCalledWith(
+      'order-9',
+      expect.objectContaining({ itemStatus: 'delivered', orderStatus: 'completed' }),
+    );
+  });
+
+  it('does not throw when SixoFF\'s own check fails', async () => {
+    const { deps } = harness([]);
+    const store = {
+      listPendingSixoffItemOrders: vi.fn(async () => [
+        { orderId: 'order-9', orderNumber: 'LU-261230-AB12', vendorOrderId: 'sf-abc', attemptCount: 1 },
+      ]),
+      applyDecision: vi.fn(async () => undefined),
+    };
+    const getOrder = vi.fn(async () => {
+      throw new Error('SixoFF unreachable');
+    });
+
+    await expect(
+      runSixoffItemReconcile({ ...deps, sixoffReconcile: { store, client: { getOrder } } }),
+    ).resolves.toBeUndefined();
+
+    expect(store.applyDecision).not.toHaveBeenCalled();
+  });
+
+  it('leaves an order still pending at SixoFF alone', async () => {
+    const { deps } = harness([]);
+    const applyDecision = vi.fn(async () => undefined);
+    const store = {
+      listPendingSixoffItemOrders: vi.fn(async () => [
+        { orderId: 'order-9', orderNumber: 'LU-261230-AB12', vendorOrderId: 'sf-abc', attemptCount: 1 },
+      ]),
+      applyDecision,
+    };
+    const getOrder = vi.fn(async () => ({ status: 'pending' as const }));
+
+    await runSixoffItemReconcile({ ...deps, sixoffReconcile: { store, client: { getOrder } } });
+
+    expect(applyDecision).not.toHaveBeenCalled();
+  });
+});
+
 describe('runSweepOnce', () => {
   // Proves the real value of cfcaf64 end-to-end, not just by reading the
   // source: a payment still inside its deadline, whose only problem is that
@@ -1039,6 +1215,60 @@ describe('runRocketPassSync', () => {
     const alerter = { send: vi.fn(async () => undefined) };
 
     await expect(runRocketPassSync({ client, store, alerter, lowBalanceArs: 50_000 })).resolves.toBeNull();
+    expect(alerter.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('runSixoffSync', () => {
+  function sixoffSyncHarness(ids: number[]) {
+    const client = {
+      listProducts: vi.fn(async () =>
+        ids.map((id) => ({
+          id,
+          name: `Product ${id}`,
+          type: 'gift',
+          priceUsd: 1,
+          quantity: { adjustable: false, max: 1 },
+          available: true,
+        })) as never,
+      ),
+    };
+    const store = { upsertCatalog: vi.fn(async () => undefined) };
+    const alerter = { send: vi.fn(async () => undefined) };
+    return { client, store, alerter };
+  }
+
+  it('alerts when an allowed SKU is missing from SixoFF\'s own catalog response', async () => {
+    // Only one of the 7 allowed ids present — the other 6 are "missing".
+    const { client, store, alerter } = sixoffSyncHarness([76828]);
+
+    await runSixoffSync({ client, store, alerter });
+
+    expect(alerter.send).toHaveBeenCalledWith(
+      'warn',
+      'SixoFF catalog is missing expected SKUs',
+      expect.objectContaining({ missing: expect.stringContaining('6551') }),
+    );
+  });
+
+  it('stays quiet when every allowed SKU is present', async () => {
+    const { client, store, alerter } = sixoffSyncHarness([76828, 6551, 17729, 8816, 4065, 8509, 3752]);
+
+    await runSixoffSync({ client, store, alerter });
+
+    expect(alerter.send).not.toHaveBeenCalled();
+  });
+
+  it('does not throw when the sync itself fails, and never alerts on a catalog it never got', async () => {
+    const client = {
+      listProducts: vi.fn(async () => {
+        throw new Error('SixoFF unreachable');
+      }),
+    };
+    const store = { upsertCatalog: vi.fn(async () => undefined) };
+    const alerter = { send: vi.fn(async () => undefined) };
+
+    await expect(runSixoffSync({ client, store, alerter })).resolves.toBeNull();
     expect(alerter.send).not.toHaveBeenCalled();
   });
 });

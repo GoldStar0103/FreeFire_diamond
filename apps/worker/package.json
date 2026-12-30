@@ -21,6 +21,7 @@
                          "@levelup/provider":  "workspace:*",
                          "@levelup/rocketpass":  "workspace:*",
                          "@levelup/shared":  "workspace:*",
+                         "@levelup/sixoff":  "workspace:*",
                          "drizzle-orm":  "^0.36.0"
                      },
     "devDependencies":  {

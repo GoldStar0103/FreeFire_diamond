@@ -340,7 +340,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
       {order.orderType === 'item' && order.itemDetail && (
         <>
-          <h2>Artículo RocketPass</h2>
+          <h2>Artículo {order.itemDetail.vendor === 'sixoff' ? 'SixoFF' : 'RocketPass'}</h2>
           <div className="card" style={{ marginBottom: 14 }}>
             <div className="row">
               <strong>{order.itemDetail.nameSnapshot}</strong>
@@ -357,16 +357,16 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                 {mxn(order.itemDetail.unitCostCentsSnapshot)} costo/u
               </span>
             </div>
-            {order.itemDetail.rocketpassOrderId && (
+            {order.itemDetail.vendorOrderId && (
               <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 8 }} className="mono">
-                Pedido RocketPass: {order.itemDetail.rocketpassOrderId}
+                Pedido {order.itemDetail.vendor === 'sixoff' ? 'SixoFF' : 'RocketPass'}: {order.itemDetail.vendorOrderId}
               </div>
             )}
           </div>
 
-          {/* RocketPass never created an order for this attempt — safe to
+          {/* The vendor never created an order for this attempt — safe to
               resend once whatever blocked it (e.g. low balance) is fixed. */}
-          {order.status === 'needs_review' && !order.itemDetail.rocketpassOrderId && (
+          {order.status === 'needs_review' && !order.itemDetail.vendorOrderId && (
             <RetryItemOrderForm orderId={order.orderId} orderNumber={order.orderNumber} />
           )}
 

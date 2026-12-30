@@ -1319,7 +1319,16 @@ export const ticketTransactions = pgTable(
   ],
 );
 
-// ── RocketPass vendor items (Module 3 — column/table laid now, not wired yet) ─
+// ── Vendor items (Module 3) ──────────────────────────────────────────────────
+
+/**
+ * Which third-party vendor fulfills an `item_catalog`/`item_order_details`
+ * row. Added 2026-12-30 alongside SixoFF as the item shop's second vendor —
+ * see the "SixoFF — second vendor for the item shop" plan for why the
+ * generic `vendor*` columns below replaced the original RocketPass-only
+ * ones rather than sitting alongside them.
+ */
+export const itemVendor = pgEnum('item_vendor', ['rocketpass', 'sixoff']);
 
 export const itemFulfillmentStatus = pgEnum('item_fulfillment_status', [
   'pending',
@@ -1336,10 +1345,10 @@ export const itemFulfillmentStatus = pgEnum('item_fulfillment_status', [
 
 /**
  * The item-specific half of an `orders` row with `order_type = 'item'` — a
- * RocketPass vendor SKU (Evo Crate/Shard, Booyah Pass, membership card)
- * rather than a diamond combo. 1:1 with `orders`; everything else (payment,
- * webhook handling, expiry) reuses the existing pipeline untouched — see the
- * plan's "item orders extend `orders`, they don't fork it" decision.
+ * vendor SKU (Evo Crate/Shard, Booyah Pass, membership card) rather than a
+ * diamond combo. 1:1 with `orders`; everything else (payment, webhook
+ * handling, expiry) reuses the existing pipeline untouched — see the plan's
+ * "item orders extend `orders`, they don't fork it" decision.
  */
 export const itemOrderDetails = pgTable(
   'item_order_details',
@@ -1348,24 +1357,26 @@ export const itemOrderDetails = pgTable(
     orderId: uuid('order_id')
       .notNull()
       .references(() => orders.id, { onDelete: 'cascade' }),
+    /** Which vendor this order was placed with — `item_catalog.vendor` at purchase time. */
+    vendor: itemVendor('vendor').notNull().default('rocketpass'),
     itemSku: text('item_sku').notNull(),
     /** Frozen at purchase time — same discipline as `orders.comboSnapshot`. */
     itemNameSnapshot: text('item_name_snapshot').notNull(),
     quantity: integer('quantity').notNull().default(1),
-    /** Null for memberships — RocketPass ignores region for those. */
+    /** Null for memberships, and for any vendor/item where `item_catalog.region_required` is false. */
     region: text('region'),
     unitPriceSnapshotCents: integer('unit_price_snapshot_cents').notNull(),
     /**
-     * RocketPass's own charge, converted to MXN cents at the admin-set ARS
-     * rate and frozen at purchase time — same discipline as
+     * The vendor's own charge, converted to MXN cents at purchase time (ARS
+     * via the admin-set rate for RocketPass, USD via the existing diamond
+     * fx rate for SixoFF — see `item-ordering.ts`) — same discipline as
      * `order_items.cost_usd`, and what `findUnprocessedOrders` subtracts from
      * the sale price to compute Level Pass LP/Golden Tickets for item orders,
-     * exactly like a diamond order's profit. Defaults to 0 only because no
-     * storefront checkout path writes this column yet (Phase 3 UI is not
-     * built); that path must set it from `item_catalog.price_ars * quantity`.
+     * exactly like a diamond order's profit.
      */
     unitCostCentsSnapshot: integer('unit_cost_cents_snapshot').notNull().default(0),
-    rocketpassOrderId: text('rocketpass_order_id'),
+    /** The vendor's own order id (RocketPass's `order_id` / SixoFF's `id`) — `rocketpass_order_id` renamed 2026-12-30 once a second vendor existed. */
+    vendorOrderId: text('vendor_order_id'),
     fulfillmentStatus: itemFulfillmentStatus('fulfillment_status').notNull().default('pending'),
     /** How many times `POST /orders` has been attempted — the retry cap `fulfillItemOrder` checks against. */
     attemptCount: integer('attempt_count').notNull().default(0),
@@ -1375,38 +1386,58 @@ export const itemOrderDetails = pgTable(
   (t) => [uniqueIndex('item_order_details_order_idx').on(t.orderId)],
 );
 
-// ── RocketPass catalog mirror ────────────────────────────────────────────────
+// ── Vendor catalog mirror ────────────────────────────────────────────────────
 
 /**
- * RocketPass's `kind` field. Deliberately only `gift` and `membership` are
- * modelled anywhere in this codebase — RocketPass's own `level_pass` kind
- * (`level_pass_complete`, `lvl_6`…`lvl_30`) is its unrelated Free Fire
+ * The vendor's own item `kind`. Deliberately only `gift` and `membership`
+ * are modelled anywhere in this codebase — RocketPass's own `level_pass`
+ * kind (`level_pass_complete`, `lvl_6`…`lvl_30`) is its unrelated Free Fire
  * battle-pass product, confusingly named like LevelUp Store's own Level
  * Pass, and out of scope for this build (see the new-features plan).
+ * SixoFF's `gift`/`membership`-typed products map onto the same two values
+ * — renamed from `rocketpass_item_kind` 2026-12-30 once a second vendor
+ * confirmed it wasn't RocketPass-specific after all.
  */
-export const rocketpassItemKind = pgEnum('rocketpass_item_kind', ['gift', 'membership']);
+export const itemCatalogKind = pgEnum('item_catalog_kind', ['gift', 'membership']);
 
 /**
- * A mirror of `GET /catalog`'s items, kept locally so the storefront never
- * calls RocketPass on a page render. `sku` is RocketPass's own `item` value
- * (`crate`, `token`, `pass`, `weekly_basic`, `weekly`, `monthly`) — the one
- * field `item_order_details.item_sku` is frozen from at purchase time.
+ * A mirror of a vendor's own catalog, kept locally so the storefront never
+ * calls the vendor on a page render. `sku` is the vendor's own item
+ * identifier (RocketPass's `item` value — `crate`, `token`, `pass`,
+ * `weekly_basic`, `weekly`, `monthly` — or SixoFF's numeric product id) — the
+ * one field `item_order_details.item_sku` is frozen from at purchase time.
  *
- * `displayName` is Jose's own marketing name ("Evo Crate" for `crate`, "Evo
- * Shard" for `token`, "Booyah Pass" for `pass") — editable independently of
- * whatever RocketPass calls it, which is kept as `rocketpassName` purely for
- * reference. `active` is this store's own on/off switch, separate from
- * `rocketpassAvailable` (what the vendor itself currently reports) — the
- * same two-switch shape `base_products.active` already uses for diamonds.
+ * `displayName` is Jose's own marketing name ("Evo Crate" for RocketPass's
+ * `crate`, "Evo Shard" for `token`, "Booyah Pass" for `pass") — editable
+ * independently of whatever the vendor itself calls it, which is kept as
+ * `vendorItemName` purely for reference. `active` is this store's own on/off
+ * switch, separate from `vendorAvailable` (what the vendor itself currently
+ * reports) — the same two-switch shape `base_products.active` already uses
+ * for diamonds.
+ *
+ * `vendor`/`vendorItemName`/`vendorAvailable`/`vendorCostAmount`/
+ * `vendorCostCurrency`/`regionRequired` were added/renamed 2026-12-30 when
+ * SixoFF became this shop's second vendor — see the "SixoFF — second vendor
+ * for the item shop" plan for why a generic vendor dimension replaced the
+ * original RocketPass-only columns (`rocketpass_name`, `price_ars`,
+ * `rocketpass_available`) rather than sitting alongside them.
  */
 export const itemCatalog = pgTable('item_catalog', {
   id: uuid('id').primaryKey().defaultRandom(),
   sku: text('sku').notNull().unique(),
+  vendor: itemVendor('vendor').notNull().default('rocketpass'),
   displayName: text('display_name').notNull(),
-  rocketpassName: text('rocketpass_name').notNull(),
-  kind: rocketpassItemKind('kind').notNull(),
-  /** Last price RocketPass reported, in ARS — vendor-synced cost, never hand-edited. Converted to MXN cost via the admin-set rate at order time. */
-  priceArs: numeric('price_ars', { precision: 12, scale: 2 }).notNull(),
+  vendorItemName: text('vendor_item_name').notNull(),
+  kind: itemCatalogKind('kind').notNull(),
+  /**
+   * Last cost the vendor reported for one unit, vendor-synced, never
+   * hand-edited — ARS for RocketPass, USD for SixoFF (see
+   * `vendorCostCurrency`). Converted to MXN cost at order time in
+   * `item-ordering.ts`, same discipline as `order_items.cost_usd`.
+   */
+  vendorCostAmount: numeric('vendor_cost_amount', { precision: 12, scale: 4 }).notNull(),
+  /** `'ARS'` for RocketPass rows, `'USD'` for SixoFF's — which rate `item-ordering.ts` converts `vendorCostAmount` with. */
+  vendorCostCurrency: text('vendor_cost_currency').notNull().default('ARS'),
   /**
    * The customer's sale price, in MXN cents — admin-typed per item, exactly
    * like `combos.priceMxnCents`. Replaced the old flat global markup-percent
@@ -1420,7 +1451,7 @@ export const itemCatalog = pgTable('item_catalog', {
   maxQuantity: integer('max_quantity').notNull(),
   /**
    * LevelUp's own minimum order quantity for this item — never written by
-   * the catalog sync (unlike `maxQuantity`, which is RocketPass's own
+   * the catalog sync (unlike `maxQuantity`, which is the vendor's own
    * per-item cap). Admin-set, like `priceMxnCents`; defaults to 1 (no
    * minimum) for every item until Jose sets one. Added 2026-11-27, Jose's
    * own ask: a $1-$5 item is cheap enough that RocketPass's own per-"cuenta
@@ -1428,7 +1459,16 @@ export const itemCatalog = pgTable('item_catalog', {
    */
   minQuantity: integer('min_quantity').notNull().default(1),
   active: boolean('active').notNull().default(true),
-  rocketpassAvailable: boolean('rocketpass_available').notNull().default(true),
+  vendorAvailable: boolean('vendor_available').notNull().default(true),
+  /**
+   * Whether a storefront purchase of this item must collect a region.
+   * RocketPass's `gift`-kind items need one; SixoFF's don't (its orders
+   * auto-resolve the player's real region server-side) — confirmed live
+   * 2026-12-30, which is why this is its own per-item flag rather than
+   * derived from `kind`. Always `false` for `kind = 'membership'` regardless
+   * of vendor.
+   */
+  regionRequired: boolean('region_required').notNull().default(true),
   lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

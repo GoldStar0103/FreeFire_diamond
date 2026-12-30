@@ -450,13 +450,14 @@ export interface OrderDetail {
   orderType: 'diamonds' | 'item';
   /** Only set when `orderType === 'item'`. */
   itemDetail: {
+    vendor: 'rocketpass' | 'sixoff';
     sku: string;
     nameSnapshot: string;
     quantity: number;
     region: string | null;
     unitPriceSnapshotCents: number;
     unitCostCentsSnapshot: number;
-    rocketpassOrderId: string | null;
+    vendorOrderId: string | null;
     fulfillmentStatus: string;
     attemptCount: number;
   } | null;
@@ -550,13 +551,14 @@ export async function getOrderDetail(db: Database, orderId: string): Promise<Ord
     orderType: order.orderType,
     itemDetail: itemDetailRow
       ? {
+          vendor: itemDetailRow.vendor,
           sku: itemDetailRow.itemSku,
           nameSnapshot: itemDetailRow.itemNameSnapshot,
           quantity: itemDetailRow.quantity,
           region: itemDetailRow.region,
           unitPriceSnapshotCents: itemDetailRow.unitPriceSnapshotCents,
           unitCostCentsSnapshot: itemDetailRow.unitCostCentsSnapshot,
-          rocketpassOrderId: itemDetailRow.rocketpassOrderId,
+          vendorOrderId: itemDetailRow.vendorOrderId,
           fulfillmentStatus: itemDetailRow.fulfillmentStatus,
           attemptCount: itemDetailRow.attemptCount,
         }

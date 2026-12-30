@@ -1,28 +1,33 @@
 /**
- * Order creation for a RocketPass vendor item (`orders.order_type = 'item'`).
+ * Order creation for a vendor item (`orders.order_type = 'item'`) — shared by
+ * every item vendor (RocketPass, SixoFF) since 2026-12-30.
  *
  * The item equivalent of `ordering.ts`'s `createOrder`. Three things are
  * frozen at creation and never re-read afterwards, same discipline as a
  * combo order: the item's name, its unit sale price in MXN cents (the
  * admin-typed `item_catalog.price_mxn_cents`, same manual-price model as
  * `combos.priceMxnCents` — no markup formula anymore, see `item-catalog-
- * queries.ts`'s doc comment), and its unit cost in MXN cents (RocketPass's
- * own ARS charge, converted at the admin-set rate) —
- * `item_order_details.unit_cost_cents_snapshot` is what `findUnprocessedOrders`
- * later subtracts from the sale price to compute Level Pass LP/Golden
- * Tickets for this order, exactly like a diamond order's profit.
+ * queries.ts`'s doc comment), and its unit cost in MXN cents (the vendor's
+ * own charge, converted at the current rate for whichever currency that
+ * vendor bills in) — `item_order_details.unit_cost_cents_snapshot` is what
+ * `findUnprocessedOrders` later subtracts from the sale price to compute
+ * Level Pass LP/Golden Tickets for this order, exactly like a diamond
+ * order's profit.
  *
- * `arsRate` is passed in rather than read from settings here, so this stays
- * a pure function over its inputs like `createOrder` — the caller (the
- * adapter or the web action) is responsible for fetching it first via
- * `getArsRate`. It's only used for the internal cost snapshot now; the sale
- * price itself is read straight off `item.priceMxnCents`.
+ * `arsRate`/`usdRate` are passed in rather than read from settings here, so
+ * this stays a pure function over its inputs like `createOrder` — the caller
+ * (the adapter or the web action) is responsible for fetching them first via
+ * `getArsRate`/`getFxRate`. They're only used for the internal cost
+ * snapshot now; the sale price itself is read straight off
+ * `item.priceMxnCents`. `usdRate` only needs to be supplied when a SixoFF
+ * item is actually being bought — see `resolveVendorRate`.
  *
  * There is no stock-reservation mechanism anywhere in this system (confirmed
  * against `item-fulfillment.ts`'s own design) — the stock check below is a
- * soft, advisory one against the last-synced mirror. Real availability is
- * only ever settled at RocketPass's own order-time response, which is what
- * `awaiting_stock` already exists to handle.
+ * soft, advisory one against the last-synced mirror, and only runs at all
+ * when `regionRequired` is true. Real availability is only ever settled at
+ * the vendor's own order-time response, which is what `awaiting_stock`
+ * already exists to handle.
  */
 
 import { defaultOrderNumber, PLAYER_ID_PATTERN } from './ordering.js';
@@ -31,23 +36,41 @@ import type { PaymentMethod } from './payments.js';
 export type { PaymentMethod };
 
 export type ItemKind = 'gift' | 'membership';
+export type ItemVendor = 'rocketpass' | 'sixoff';
+export type VendorCostCurrency = 'ARS' | 'USD';
 
 export interface ItemForOrder {
   id: string;
   sku: string;
+  vendor: ItemVendor;
   displayName: string;
   kind: ItemKind;
-  /** RocketPass's last-synced ARS price for one unit — used only for the internal cost snapshot now. */
-  priceArs: number;
+  /** The vendor's last-synced price for one unit, in `vendorCostCurrency` — used only for the internal cost snapshot now. */
+  vendorCostAmount: number;
+  vendorCostCurrency: VendorCostCurrency;
   /** Admin-typed sale price for one unit, in MXN cents. Null means not priced yet — treated as unavailable. */
   priceMxnCents: number | null;
   maxQuantity: number;
   /** LevelUp's own minimum order quantity — admin-set, never vendor-synced. 1 means no minimum. */
   minQuantity: number;
   active: boolean;
-  rocketpassAvailable: boolean;
-  /** Region code -> quantity. Always empty for `kind === 'membership'`. */
+  vendorAvailable: boolean;
+  /** Whether checkout must collect/check a region for this item — see schema's own doc comment. Always empty `stockByRegion` when false. */
+  regionRequired: boolean;
+  /** Region code -> quantity. Always empty when `regionRequired` is false. */
   stockByRegion: Record<string, number>;
+}
+
+/** Converts `item.vendorCostAmount` to MXN using whichever rate matches its currency. */
+export function resolveVendorRate(
+  currency: VendorCostCurrency,
+  rates: { arsRate: number; usdRate?: number },
+): number {
+  if (currency === 'ARS') return rates.arsRate;
+  if (rates.usdRate == null) {
+    throw new Error('usdRate is required to price a USD-denominated vendor item');
+  }
+  return rates.usdRate;
 }
 
 export interface CreateItemOrderInput {
@@ -74,6 +97,7 @@ export interface CreateItemOrderInput {
 export interface ItemSnapshot {
   itemSku: string;
   itemName: string;
+  vendor: ItemVendor;
   kind: ItemKind;
   quantity: number;
   region: string | null;
@@ -119,6 +143,8 @@ export interface ItemOrderingDeps {
   store: ItemOrderingStore;
   /** MXN per 1 ARS — from `getArsRate`. Only feeds the internal cost snapshot now. */
   arsRate: number;
+  /** MXN per 1 USD — from `getFxRate`. Required only to price a SixoFF (USD-denominated) item; omit when this call can only ever hit RocketPass items. */
+  usdRate?: number;
   now?: () => Date;
   generateOrderNumber?: () => string;
 }
@@ -148,7 +174,7 @@ export async function createItemOrder(
     return fail({ code: 'ITEM_INACTIVE', message: `"${item.displayName}" is not on sale.` });
   }
 
-  if (!item.rocketpassAvailable) {
+  if (!item.vendorAvailable) {
     return fail({ code: 'ITEM_UNAVAILABLE', message: `"${item.displayName}" is unavailable right now.` });
   }
 
@@ -167,7 +193,7 @@ export async function createItemOrder(
   }
 
   let region: string | null = null;
-  if (item.kind === 'gift') {
+  if (item.regionRequired) {
     region = input.region?.trim() || null;
     if (!region) {
       return fail({ code: 'REGION_REQUIRED', message: `"${item.displayName}" needs a region.` });
@@ -178,12 +204,17 @@ export async function createItemOrder(
     }
   }
 
-  const unitCostMxnCents = Math.round(item.priceArs * deps.arsRate * 100);
+  const vendorRate = resolveVendorRate(
+    item.vendorCostCurrency,
+    deps.usdRate === undefined ? { arsRate: deps.arsRate } : { arsRate: deps.arsRate, usdRate: deps.usdRate },
+  );
+  const unitCostMxnCents = Math.round(item.vendorCostAmount * vendorRate * 100);
   const unitPriceMxnCents = item.priceMxnCents;
 
   const snapshot: ItemSnapshot = {
     itemSku: item.sku,
     itemName: item.displayName,
+    vendor: item.vendor,
     kind: item.kind,
     quantity,
     region,

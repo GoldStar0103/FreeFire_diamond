@@ -14,7 +14,7 @@ import {
 
 export const metadata: Metadata = {
   title: 'Artículos',
-  description: 'Cajas, fragmentos y membresías de RocketPass, con stock limitado.',
+  description: 'Cajas, fragmentos y membresías de Free Fire, con stock limitado.',
   alternates: { canonical: '/articulos' },
 };
 

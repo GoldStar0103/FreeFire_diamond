@@ -36,6 +36,9 @@ interface Props {
   sku: string;
   displayName: string;
   kind: 'gift' | 'membership';
+  vendor: 'rocketpass' | 'sixoff';
+  /** Whether checkout must collect/check a region for this item — see schema's own doc comment. Not the same as `kind === 'gift'`: SixoFF's gift-kind items never need one. */
+  regionRequired: boolean;
   price: string;
   priceMxn: number;
   maxQuantity: number;
@@ -70,6 +73,8 @@ export function CheckoutArticulo({
   sku,
   displayName,
   kind,
+  vendor,
+  regionRequired,
   priceMxn,
   maxQuantity,
   minQuantity,
@@ -90,7 +95,7 @@ export function CheckoutArticulo({
   const found = validation.status === 'found';
   const targetUid = validation.playerId ?? '';
   const targetNickname = validation.nickname ?? '';
-  const region = kind === 'gift' ? (validation.region ?? null) : null;
+  const region = regionRequired ? (validation.region ?? null) : null;
   const [quantity, setQuantity] = useState(minQuantity);
   // The quantity `<input>`'s own text, kept separate from `quantity` (the
   // clamped number everything else reads). Binding the input directly to a
@@ -228,14 +233,18 @@ export function CheckoutArticulo({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const regionValid = kind === 'membership' || Boolean(region);
-  // Stock per region is a soft, last-synced mirror of RocketPass's own
+  const regionValid = !regionRequired || Boolean(region);
+  // Stock per region is a soft, last-synced mirror of the vendor's own
   // inventory (see `item-ordering.ts`'s doc comment) — it can show *some*
   // stock while still being less than what the customer is trying to buy.
   // `createItemOrder` already refuses this server-side (`OUT_OF_STOCK`), but
   // catching it here too means the customer sees it before entering payment
   // details, not after — confirmed needed per Jose's own report of this case.
-  const stockAvailable = kind === 'gift' && region ? (stockByRegion[region] ?? 0) : null;
+  // Gated on `regionRequired`, not `kind === 'gift'` — SixoFF's own gift-kind
+  // items never carry per-region stock at all (see `sixoff-sync.ts`'s doc
+  // comment), so gating on `kind` alone always read an empty `stockByRegion`
+  // as zero stock and blocked checkout for every one of them.
+  const stockAvailable = regionRequired && region ? (stockByRegion[region] ?? 0) : null;
   const insufficientStock = stockAvailable !== null && quantity > stockAvailable;
   // Jose's own ask (2026-11-27 spec, item 5): a row of tap targets in steps
   // of 10 starting at the item's minimum, so a customer buying Evo
@@ -327,6 +336,7 @@ export function CheckoutArticulo({
         sku={sku}
         displayName={displayName}
         kind={kind}
+        regionRequired={regionRequired}
         priceMxn={priceMxn}
         maxQuantity={maxQuantity}
         minQuantity={minQuantity}
@@ -353,7 +363,9 @@ export function CheckoutArticulo({
       <div className="resumen">
         <div className="txt">
           <b>{displayName}</b>
-          <span>{kind === 'gift' ? 'Artículo RocketPass' : 'Membresía RocketPass'}</span>
+          <span>
+            {kind === 'gift' ? 'Artículo' : 'Membresía'} {vendor === 'sixoff' ? 'SixoFF' : 'RocketPass'}
+          </span>
         </div>
         <div className="pr">
           {totalLabel.replace(/\s*MXN$/i, '')} <small>MXN</small>

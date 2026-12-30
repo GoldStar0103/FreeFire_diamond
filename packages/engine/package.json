@@ -15,7 +15,8 @@
   "dependencies": {
     "@levelup/provider": "workspace:*",
     "@levelup/rocketpass": "workspace:*",
-    "@levelup/shared": "workspace:*"
+    "@levelup/shared": "workspace:*",
+    "@levelup/sixoff": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22",

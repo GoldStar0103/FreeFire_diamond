@@ -39,15 +39,16 @@ export async function listPendingItemOrders(
     .select({
       orderId: orders.id,
       orderNumber: orders.orderNumber,
-      rocketpassOrderId: itemOrderDetails.rocketpassOrderId,
+      rocketpassOrderId: itemOrderDetails.vendorOrderId,
       attemptCount: itemOrderDetails.attemptCount,
     })
     .from(itemOrderDetails)
     .innerJoin(orders, eq(orders.id, itemOrderDetails.orderId))
     .where(
       and(
+        eq(itemOrderDetails.vendor, 'rocketpass'),
         eq(itemOrderDetails.fulfillmentStatus, 'processing'),
-        isNotNull(itemOrderDetails.rocketpassOrderId),
+        isNotNull(itemOrderDetails.vendorOrderId),
         lt(itemOrderDetails.updatedAt, cutoff),
       ),
     )
@@ -73,10 +74,14 @@ export class DrizzleItemOrderQueue {
    * `awaiting_stock` is claimable right alongside `pending` — reusing this
    * same claim is what retries a stock-out automatically on the next sweep,
    * with no separate recovery job needed. The stale-`processing` recovery
-   * branch only ever matches a row with no `rocketpass_order_id` yet: once
+   * branch only ever matches a row with no `vendor_order_id` yet: once
    * RocketPass has confirmed an id, only the poller/webhook may touch it —
    * re-claiming it here would risk a second `POST /orders` for an order that
    * may already be settling.
+   *
+   * `vendor = 'rocketpass'` only — SixoFF item orders are claimed by
+   * `DrizzleSixoffFulfillmentStore.claimNext`'s own query (polling-based, no
+   * webhook, so its stale-recovery condition differs from this one's).
    */
   async claimNext(staleAfterMs: number): Promise<ClaimedItemOrder | null> {
     const staleSeconds = staleAfterMs / 1000;
@@ -87,12 +92,13 @@ export class DrizzleItemOrderQueue {
           FROM orders o
           JOIN item_order_details iod ON iod.order_id = o.id
          WHERE o.order_type = 'item'
+           AND iod.vendor = 'rocketpass'
            AND (
                 (o.status IN ('payment_confirmed', 'partially_delivered')
                  AND iod.fulfillment_status IN ('pending', 'awaiting_stock'))
              OR (o.status = 'processing'
                  AND iod.fulfillment_status = 'processing'
-                 AND iod.rocketpass_order_id IS NULL
+                 AND iod.vendor_order_id IS NULL
                  AND o.updated_at < now() - make_interval(secs => ${staleSeconds}))
            )
          ORDER BY o.created_at ASC
@@ -128,7 +134,7 @@ export class DrizzleItemFulfillmentStore
         orderId: orders.id,
         orderNumber: orders.orderNumber,
         orderStatus: orders.status,
-        rocketpassOrderId: itemOrderDetails.rocketpassOrderId,
+        rocketpassOrderId: itemOrderDetails.vendorOrderId,
       })
       .from(orders)
       .innerJoin(itemOrderDetails, eq(itemOrderDetails.orderId, orders.id))
@@ -246,12 +252,12 @@ export class DrizzleItemFulfillmentStore
         quantity: itemOrderDetails.quantity,
         region: itemOrderDetails.region,
         fulfillmentStatus: itemOrderDetails.fulfillmentStatus,
-        rocketpassOrderId: itemOrderDetails.rocketpassOrderId,
+        rocketpassOrderId: itemOrderDetails.vendorOrderId,
         attemptCount: itemOrderDetails.attemptCount,
       })
       .from(orders)
       .innerJoin(itemOrderDetails, eq(itemOrderDetails.orderId, orders.id))
-      .where(eq(orders.id, orderId))
+      .where(and(eq(orders.id, orderId), eq(itemOrderDetails.vendor, 'rocketpass')))
       .limit(1);
 
     if (!row) return null;
@@ -269,7 +275,7 @@ export class DrizzleItemFulfillmentStore
     const [row] = await this.db
       .select({ orderId: itemOrderDetails.orderId, attemptCount: itemOrderDetails.attemptCount })
       .from(itemOrderDetails)
-      .where(eq(itemOrderDetails.rocketpassOrderId, rocketpassOrderId))
+      .where(and(eq(itemOrderDetails.vendorOrderId, rocketpassOrderId), eq(itemOrderDetails.vendor, 'rocketpass')))
       .limit(1);
     return row ?? null;
   }
@@ -297,7 +303,7 @@ export class DrizzleItemFulfillmentStore
         .update(itemOrderDetails)
         .set({
           fulfillmentStatus: decision.itemStatus,
-          ...(decision.rocketpassOrderId ? { rocketpassOrderId: decision.rocketpassOrderId } : {}),
+          ...(decision.rocketpassOrderId ? { vendorOrderId: decision.rocketpassOrderId } : {}),
           updatedAt: new Date(),
         })
         .where(eq(itemOrderDetails.orderId, orderId));

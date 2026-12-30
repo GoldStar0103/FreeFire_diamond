@@ -8,6 +8,7 @@ import {
   findGatewayPayment,
   findResumableItemOrder,
   getArsRate,
+  getFxRate,
 } from '@levelup/db';
 import { createItemOrder, rejectPayment, type CreateItemOrderFailure } from '@levelup/engine';
 import type { RocketPassRegion } from '@levelup/rocketpass';
@@ -215,9 +216,10 @@ export async function payWithItemStripeCard(
     order = resumable;
   } else {
     const arsRate = await getArsRate(db);
+    const usdRate = await getFxRate(db);
     const buyer = await getCustomerSession();
     const created = await createItemOrder(
-      { store: new DrizzleItemOrderingStore(db), arsRate },
+      { store: new DrizzleItemOrderingStore(db), arsRate, usdRate },
       {
         sku,
         quantity,
@@ -373,9 +375,10 @@ export async function payWithItemMercadoPagoCardCheckoutPro(
     order = resumable;
   } else {
     const arsRate = await getArsRate(db);
+    const usdRate = await getFxRate(db);
     const buyer = await getCustomerSession();
     const created = await createItemOrder(
-      { store: new DrizzleItemOrderingStore(db), arsRate },
+      { store: new DrizzleItemOrderingStore(db), arsRate, usdRate },
       {
         sku,
         quantity,
@@ -503,9 +506,10 @@ export async function payWithItemMercadoPagoCard(
     order = resumable;
   } else {
     const arsRate = await getArsRate(db);
+    const usdRate = await getFxRate(db);
     const buyer = await getCustomerSession();
     const created = await createItemOrder(
-      { store: new DrizzleItemOrderingStore(db), arsRate },
+      { store: new DrizzleItemOrderingStore(db), arsRate, usdRate },
       {
         sku,
         quantity,
@@ -634,9 +638,10 @@ export async function payWithItemMercadoPagoSpei(
     order = resumable;
   } else {
     const arsRate = await getArsRate(db);
+    const usdRate = await getFxRate(db);
     const buyer = await getCustomerSession();
     const created = await createItemOrder(
-      { store: new DrizzleItemOrderingStore(db), arsRate },
+      { store: new DrizzleItemOrderingStore(db), arsRate, usdRate },
       {
         sku,
         quantity,

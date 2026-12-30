@@ -26,6 +26,7 @@ export function CheckoutArticuloDatos({
   sku,
   displayName,
   kind,
+  regionRequired,
   priceMxn,
   maxQuantity,
   minQuantity,
@@ -47,6 +48,8 @@ export function CheckoutArticuloDatos({
   sku: string;
   displayName: string;
   kind: 'gift' | 'membership';
+  /** Whether checkout must collect/check a region for this item — not the same as `kind === 'gift'`: SixoFF's gift-kind items never need one. */
+  regionRequired: boolean;
   priceMxn: number;
   maxQuantity: number;
   minQuantity: number;
@@ -71,8 +74,8 @@ export function CheckoutArticuloDatos({
   const [uidDirty, setUidDirty] = useState(false);
 
   const found = validation.status === 'found';
-  const region = kind === 'gift' ? (validation.region ?? null) : null;
-  const stockAvailable = kind === 'gift' && region ? (stockByRegion[region] ?? 0) : null;
+  const region = regionRequired ? (validation.region ?? null) : null;
+  const stockAvailable = regionRequired && region ? (stockByRegion[region] ?? 0) : null;
 
   useEffect(() => {
     if (validation.playerId) setUidDraft(validation.playerId);
@@ -87,7 +90,7 @@ export function CheckoutArticuloDatos({
   }, [uidDraft, uidDirty, validating]);
 
   const regionRows = useMemo(() => {
-    if (kind !== 'gift') return [];
+    if (!regionRequired) return [];
     const keys = [...new Set([...REGION_ORDER, ...Object.keys(stockByRegion)])];
     return keys
       .sort((a, b) => {
@@ -100,7 +103,7 @@ export function CheckoutArticuloDatos({
         label: REGION_LABEL[code] ?? code,
         qty: stockByRegion[code] ?? 0,
       }));
-  }, [kind, stockByRegion]);
+  }, [regionRequired, stockByRegion]);
 
   const coState = (() => {
     if (validating) return 'loading';
@@ -113,7 +116,7 @@ export function CheckoutArticuloDatos({
       if (validation.message?.includes('números') || validation.message?.includes('entre 6')) return 'invalid';
       return 'error';
     }
-    if (found && kind === 'gift' && stockAvailable === 0) return 'nostock';
+    if (found && regionRequired && stockAvailable === 0) return 'nostock';
     if (found) return 'ok';
     return 'idle';
   })();
@@ -134,7 +137,7 @@ export function CheckoutArticuloDatos({
   })();
 
   const qtyCap =
-    kind === 'gift' && stockAvailable !== null
+    regionRequired && stockAvailable !== null
       ? Math.max(minQuantity, Math.min(maxQuantity, Math.max(stockAvailable, minQuantity)))
       : maxQuantity;
   const effectiveCap = stockAvailable === 0 ? minQuantity : qtyCap;
@@ -290,14 +293,16 @@ export function CheckoutArticuloDatos({
                         : ' · sin stock'
                       : ''
                   }`
-                : kind === 'membership'
-                  ? '● Membresía disponible'
+                : !regionRequired
+                  ? kind === 'membership'
+                    ? '● Membresía disponible'
+                    : '● Disponible'
                   : '—'}
             </span>
           </div>
         </div>
 
-        {kind === 'gift' && regionRows.length > 0 && (
+        {regionRequired && regionRows.length > 0 && (
           <>
             <label className="lvl-co__label" style={{ marginTop: 20, marginBottom: 0 }}>
               Stock por región
