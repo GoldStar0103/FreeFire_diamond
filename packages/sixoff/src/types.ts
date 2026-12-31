@@ -11,6 +11,15 @@
  * `GET /v2/webhooks` doesn't exist), so this integration is deliberately
  * polling-only for v1 — see the "SixoFF — second vendor for the item shop"
  * plan for why.
+ *
+ * Re-verified live 2026-12-30 with a freshly-rotated key: `listProducts()`
+ * now returns `id`/`category.id` as strings (a numeric-looking string like
+ * `"76828"`, not `76828`) — the original same-day research apparently
+ * misread this. Order creation's request-side `product_id` string form is
+ * also now confirmed: placed one real sandbox order (product 17729, a real
+ * Free Fire account) end-to-end — created (`201`) → `pending` →
+ * `processing` → `completed`, `delivered_quantity: 1`, player
+ * nickname/level/region correctly auto-resolved server-side.
  */
 
 /** Confirmed product `type` values across SixoFF's full Free Fire catalog — not every type is one this integration sells. */
@@ -25,12 +34,13 @@ export interface SixoffProductQuantity {
 }
 
 export interface SixoffProductCategory {
-  id: number;
+  id: string;
   name: string;
 }
 
 export interface SixoffProduct {
-  id: number;
+  /** Confirmed live 2026-12-30 as a numeric-looking string (e.g. `"76828"`), not a number — `category.id` is now a UUID. Treat both as opaque vendor ids, never parse. */
+  id: string;
   name: string;
   description: string;
   type: SixoffProductType;
@@ -51,7 +61,8 @@ export interface SixoffProduct {
 }
 
 export interface CreateOrderInput {
-  productId: number;
+  /** SixoFF's opaque product id, as returned by `listProducts()` — a string, not a number. */
+  productId: string;
   /** 6–14 digit Free Fire UID. SixoFF resolves nickname/level/region server-side — never sent by the caller. */
   playerId: string;
   /** Only meaningful when the product's `quantity.adjustable` is true. Default 1. */
@@ -71,7 +82,7 @@ export interface SixoffOrderPlayer {
 
 export interface SixoffOrderItem {
   id: string;
-  productId: number;
+  productId: string;
   name: string;
   type: SixoffProductType;
   status: SixoffOrderStatus;

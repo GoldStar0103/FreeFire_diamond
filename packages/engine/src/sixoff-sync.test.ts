@@ -3,13 +3,13 @@ import { syncSixoffCatalog, type SixoffCatalogClient, type SixoffCatalogStore, t
 
 function product(overrides: Partial<Record<string, unknown>> = {}) {
   return {
-    id: 76828,
+    id: '76828',
     name: 'Pase Booyah',
     description: 'Booyah pass',
     type: 'gift',
     available: true,
     game: 'free_fire',
-    category: { id: 1, name: 'Pases' },
+    category: { id: 'cat_pases', name: 'Pases' },
     priceUsd: 1.002,
     listPriceUsd: 1.0,
     onPromo: false,
@@ -33,10 +33,10 @@ function harness(products: unknown[], upsert?: SixoffCatalogStore['upsertCatalog
 
 describe('syncSixoffCatalog', () => {
   it('upserts only the allowed product ids, even when the catalog has hundreds of others', async () => {
-    const noise = Array.from({ length: 50 }, (_, i) => product({ id: 900_000 + i, name: `Other ${i}` }));
+    const noise = Array.from({ length: 50 }, (_, i) => product({ id: String(900_000 + i), name: `Other ${i}` }));
     const { store, deps } = harness([
-      product({ id: 76828, name: 'Pase Booyah', type: 'gift', priceUsd: 1.002 }),
-      product({ id: 4065, name: 'Tarjeta Semanal Básica', type: 'membership', priceUsd: 0.45, quantity: { adjustable: false, min: 1, max: 1 } }),
+      product({ id: '76828', name: 'Pase Booyah', type: 'gift', priceUsd: 1.002 }),
+      product({ id: '4065', name: 'Tarjeta Semanal Básica', type: 'membership', priceUsd: 0.45, quantity: { adjustable: false, min: 1, max: 1 } }),
       ...noise,
     ]);
 
@@ -44,9 +44,9 @@ describe('syncSixoffCatalog', () => {
 
     expect(result.synced).toBe(2);
     expect(result.missing).toEqual(
-      expect.arrayContaining(['6551', '17729', '8816', '8509', '3752']),
+      expect.arrayContaining(['17729', '8816', '8509', '3752']),
     );
-    expect(result.missing).toHaveLength(5);
+    expect(result.missing).toHaveLength(4);
 
     const [items] = vi.mocked(store.upsertCatalog).mock.calls[0]!;
     expect(items).toEqual(
@@ -65,19 +65,19 @@ describe('syncSixoffCatalog', () => {
   });
 
   it('maps a non-membership type (e.g. diamonds_direct) to the gift kind', async () => {
-    const { store, deps } = harness([product({ id: 6551, name: 'Pase Booyah Premium', type: 'diamonds_direct', priceUsd: 3.38 })]);
+    const { store, deps } = harness([product({ id: '76828', name: 'Pase Booyah', type: 'diamonds_direct', priceUsd: 3.38 })]);
     await syncSixoffCatalog(deps);
 
     const [items] = vi.mocked(store.upsertCatalog).mock.calls[0]!;
-    expect((items as SyncedSixoffItem[])[0]).toMatchObject({ sku: '6551', kind: 'gift' });
+    expect((items as SyncedSixoffItem[])[0]).toMatchObject({ sku: '76828', kind: 'gift' });
   });
 
   it('reports every allowed id missing when the catalog has none of them, without throwing', async () => {
-    const { store, deps } = harness([product({ id: 1, name: 'Unrelated' })]);
+    const { store, deps } = harness([product({ id: '1', name: 'Unrelated' })]);
     const result = await syncSixoffCatalog(deps);
 
     expect(result.synced).toBe(0);
-    expect(result.missing).toHaveLength(7);
+    expect(result.missing).toHaveLength(6);
     expect(store.upsertCatalog).toHaveBeenCalledWith([], expect.any(Date));
   });
 

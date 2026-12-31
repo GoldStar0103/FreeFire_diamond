@@ -127,7 +127,7 @@ export class DrizzleSixoffFulfillmentStore implements SixoffFulfillmentStore, Si
 
     if (!row) return null;
     const { sku, ...rest } = row;
-    return { ...rest, productId: Number(sku) };
+    return { ...rest, productId: sku };
   }
 
   /** CAS-free by design: this is the worker's own loop claiming its own row via `DrizzleSixoffFulfillmentStore.claimNext`. */

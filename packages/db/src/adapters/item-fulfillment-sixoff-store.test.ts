@@ -172,13 +172,13 @@ describe.skipIf(!PG_AVAILABLE)('DrizzleSixoffFulfillmentStore.claimNext', () => 
 });
 
 describe.skipIf(!PG_AVAILABLE)('DrizzleSixoffFulfillmentStore', () => {
-  it('loadSixoffItemOrder maps the join correctly, productId parsed as a number', async () => {
+  it('loadSixoffItemOrder maps the join correctly, productId kept as the sku string', async () => {
     const order = await seedItemOrder({ orderNumber: 'LU-1', sku: '17729' });
     const loaded = await new DrizzleSixoffFulfillmentStore(db).loadSixoffItemOrder(order.id);
     expect(loaded).toMatchObject({
       orderNumber: 'LU-1',
       playerId: '7288567050',
-      productId: 17729,
+      productId: '17729',
       fulfillmentStatus: 'pending',
       vendorOrderId: null,
       attemptCount: 0,

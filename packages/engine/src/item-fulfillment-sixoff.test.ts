@@ -86,7 +86,7 @@ function fakeOrder(overrides: Partial<SixoffItemOrderRecord> = {}): SixoffItemOr
     id: 'order-uuid-1',
     orderNumber: 'LU-260101-AAAA',
     playerId: '7288567050',
-    productId: 76828,
+    productId: '76828',
     itemName: 'Pase Booyah',
     quantity: 1,
     fulfillmentStatus: 'pending',
@@ -145,7 +145,7 @@ describe('fulfillSixoffItemOrder', () => {
 
     expect(sent).toEqual([order.id]);
     expect(calls[0]).toMatchObject({
-      productId: 76828,
+      productId: '76828',
       playerId: '7288567050',
       quantity: 1,
       idempotencyKey: 'order-uuid-1',

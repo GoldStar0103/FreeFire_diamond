@@ -35,8 +35,8 @@ export interface SixoffItemOrderRecord {
   orderNumber: string;
   /** Free Fire UID — SixoFF's `player_ids[0]`. */
   playerId: string;
-  /** SixoFF's numeric product id. */
-  productId: number;
+  /** SixoFF's opaque product id (a numeric-looking string, not a number). */
+  productId: string;
   itemName: string;
   quantity: number;
   fulfillmentStatus: ItemFulfillmentStatus;

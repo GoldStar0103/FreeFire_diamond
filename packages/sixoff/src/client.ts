@@ -10,6 +10,12 @@
  * own `missing_api_key` error names this exact header). Errors come back as
  * a top-level `{ error: {...} }` object (not a `success: false` envelope
  * like RocketPass's) — confirmed against the real sandbox API 2026-12-30.
+ *
+ * Product/category ids and `price_usd`/`list_price_usd` are returned as
+ * strings (re-confirmed later the same day with a freshly-rotated key) —
+ * ids are kept as opaque strings throughout this package, prices are coerced
+ * with `Number()` on the way in so every caller gets a real number back
+ * regardless of what the wire sends.
  */
 
 import type {
@@ -36,15 +42,15 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const RETRYABLE_STATUS: ReadonlySet<number> = new Set([429, 500, 503]);
 
 interface RawProduct {
-  id: number;
+  id: string;
   name: string;
   description: string;
   type: string;
   available: boolean;
   game: string;
-  category: { id: number; name: string };
-  price_usd: number;
-  list_price_usd: number;
+  category: { id: string; name: string };
+  price_usd: number | string;
+  list_price_usd: number | string;
   on_promo: boolean;
   quantity: { adjustable: boolean; min: number; max: number };
   diamonds: number | null;
@@ -66,7 +72,7 @@ interface RawOrderPlayer {
 
 interface RawOrderItem {
   id: string;
-  product_id: number;
+  product_id: string;
   name: string;
   type: string;
   status: string;
@@ -108,8 +114,8 @@ function toProduct(raw: RawProduct): SixoffProduct {
     available: raw.available,
     game: raw.game,
     category: raw.category,
-    priceUsd: raw.price_usd,
-    listPriceUsd: raw.list_price_usd,
+    priceUsd: Number(raw.price_usd),
+    listPriceUsd: Number(raw.list_price_usd),
     onPromo: raw.on_promo,
     quantity: raw.quantity,
     diamonds: raw.diamonds,
@@ -246,8 +252,8 @@ export class SixoffClient {
     return data.map(toProduct);
   }
 
-  async getProduct(productId: number): Promise<SixoffProduct> {
-    const data = await this.request<RawProduct>('GET', `/products/${encodeURIComponent(String(productId))}`);
+  async getProduct(productId: string): Promise<SixoffProduct> {
+    const data = await this.request<RawProduct>('GET', `/products/${encodeURIComponent(productId)}`);
     return toProduct(data);
   }
 

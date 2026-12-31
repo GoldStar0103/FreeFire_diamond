@@ -398,7 +398,7 @@ function sixoffItemHarness(
       id,
       orderNumber: 'LU-SIXOFF-1',
       playerId: '7288567050',
-      productId: 76828,
+      productId: '76828',
       itemName: 'Pase Booyah',
       quantity: 1,
       fulfillmentStatus: 'pending',
@@ -1224,7 +1224,7 @@ describe('runSixoffSync', () => {
     const client = {
       listProducts: vi.fn(async () =>
         ids.map((id) => ({
-          id,
+          id: String(id),
           name: `Product ${id}`,
           type: 'gift',
           priceUsd: 1,
@@ -1239,7 +1239,7 @@ describe('runSixoffSync', () => {
   }
 
   it('alerts when an allowed SKU is missing from SixoFF\'s own catalog response', async () => {
-    // Only one of the 7 allowed ids present — the other 6 are "missing".
+    // Only one of the 6 allowed ids present — the other 5 are "missing".
     const { client, store, alerter } = sixoffSyncHarness([76828]);
 
     await runSixoffSync({ client, store, alerter });
@@ -1247,12 +1247,12 @@ describe('runSixoffSync', () => {
     expect(alerter.send).toHaveBeenCalledWith(
       'warn',
       'SixoFF catalog is missing expected SKUs',
-      expect.objectContaining({ missing: expect.stringContaining('6551') }),
+      expect.objectContaining({ missing: expect.stringContaining('17729') }),
     );
   });
 
   it('stays quiet when every allowed SKU is present', async () => {
-    const { client, store, alerter } = sixoffSyncHarness([76828, 6551, 17729, 8816, 4065, 8509, 3752]);
+    const { client, store, alerter } = sixoffSyncHarness([76828, 17729, 8816, 4065, 8509, 3752]);
 
     await runSixoffSync({ client, store, alerter });
 

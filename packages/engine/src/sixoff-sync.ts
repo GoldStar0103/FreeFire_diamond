@@ -24,15 +24,25 @@ import type { SixoffProduct } from '@levelup/sixoff';
  * near-duplicate `gift_v2`-typed entries under "Otros items (V2)" (ids
  * 2569/48403/81587) — those look like a newer/alternate delivery mechanism
  * SixoFF hasn't fully rolled out yet.
+ *
+ * Ids are strings, not numbers — re-verified live later the same day with a
+ * freshly-rotated key that `listProducts()` returns `id` as a numeric-looking
+ * string (`"76828"`, not `76828`). The original research apparently misread
+ * this; a numeric Set here would silently match nothing at all.
+ *
+ * "Pase Booyah Premium" (id 6551) was dropped from this allowlist the same
+ * day: re-verified live that it no longer exists anywhere in SixoFF's
+ * catalog (not renumbered, not just unavailable — genuinely gone), so
+ * keeping it listed would alert every single sync run forever with nothing
+ * an admin could act on. Add it back if SixoFF ever reintroduces it.
  */
-export const SIXOFF_ALLOWED_PRODUCT_IDS: ReadonlySet<number> = new Set([
-  76828, // Pase Booyah
-  6551, // Pase Booyah Premium
-  17729, // Fragmento Universal
-  8816, // Caja de Fragmentos Universales
-  4065, // Tarjeta Semanal Básica
-  8509, // Tarjeta Semanal
-  3752, // Tarjeta Mensual
+export const SIXOFF_ALLOWED_PRODUCT_IDS: ReadonlySet<string> = new Set([
+  '76828', // Pase Booyah
+  '17729', // Fragmento Universal
+  '8816', // Caja de Fragmentos Universales
+  '4065', // Tarjeta Semanal Básica
+  '8509', // Tarjeta Semanal
+  '3752', // Tarjeta Mensual
 ]);
 
 /** SixoFF's `membership`-typed products map straight onto `item_catalog.kind`; everything else sold here is a one-off purchase, i.e. `gift`. */

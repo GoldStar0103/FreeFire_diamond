@@ -36,15 +36,15 @@ describe('listProducts', () => {
         body: {
           data: [
             {
-              id: 17729,
+              id: '17729',
               name: 'Fragmento Universal',
               description: 'Evo shard',
               type: 'gift',
               available: true,
               game: 'free_fire',
-              category: { id: 1, name: 'Otros items' },
-              price_usd: 0.0334,
-              list_price_usd: 0.04,
+              category: { id: 'cat_otros-items', name: 'Otros items' },
+              price_usd: '0.0334',
+              list_price_usd: '0.04',
               on_promo: false,
               quantity: { adjustable: true, min: 1, max: 2000 },
               diamonds: null,
@@ -67,13 +67,13 @@ describe('listProducts', () => {
     expect(calls[0]?.headers['Authorization']).toBe('Bearer sf_test_abc123');
     expect(products).toEqual([
       {
-        id: 17729,
+        id: '17729',
         name: 'Fragmento Universal',
         description: 'Evo shard',
         type: 'gift',
         available: true,
         game: 'free_fire',
-        category: { id: 1, name: 'Otros items' },
+        category: { id: 'cat_otros-items', name: 'Otros items' },
         priceUsd: 0.0334,
         listPriceUsd: 0.04,
         onPromo: false,
@@ -143,7 +143,7 @@ describe('createOrder', () => {
             items: [
               {
                 id: 'item_1',
-                product_id: 76828,
+                product_id: '76828',
                 name: 'Pase Booyah',
                 type: 'gift',
                 status: 'pending',
@@ -168,18 +168,18 @@ describe('createOrder', () => {
     ]);
 
     const order = await client(impl).createOrder({
-      productId: 76828,
+      productId: '76828',
       playerId: '123456789',
       idempotencyKey: 'ord-uuid-1',
     });
 
     expect(calls[0]?.headers['Idempotency-Key']).toBe('ord-uuid-1');
     const body = JSON.parse(calls[0]!.body!);
-    expect(body).toEqual({ product_id: 76828, player_ids: ['123456789'] });
+    expect(body).toEqual({ product_id: '76828', player_ids: ['123456789'] });
 
     expect(order).toMatchObject({ id: 'ord_abc123', status: 'pending', feesUsd: 0 });
     expect(order.items[0]).toMatchObject({
-      productId: 76828,
+      productId: '76828',
       player: { playerId: '123456789', nickname: 'Player6789', region: 'SAC', level: 64 },
       unitPriceUsd: 1,
     });
@@ -210,10 +210,10 @@ describe('createOrder', () => {
       },
     ]);
 
-    await client(impl).createOrder({ productId: 17729, playerId: '123', quantity: 20, idempotencyKey: 'k' });
+    await client(impl).createOrder({ productId: '17729', playerId: '123', quantity: 20, idempotencyKey: 'k' });
 
     const body = JSON.parse(calls[0]!.body!);
-    expect(body).toEqual({ product_id: 17729, player_ids: ['123'], quantity: 20 });
+    expect(body).toEqual({ product_id: '17729', player_ids: ['123'], quantity: 20 });
   });
 
   it('surfaces idempotency_key_reused as a non-retryable error', async () => {
@@ -232,7 +232,7 @@ describe('createOrder', () => {
     ]);
 
     const err = (await client(impl)
-      .createOrder({ productId: 76828, playerId: '123', idempotencyKey: 'k' })
+      .createOrder({ productId: '76828', playerId: '123', idempotencyKey: 'k' })
       .catch((e: unknown) => e)) as SixoffError;
     expect(err).toBeInstanceOf(SixoffError);
     expect(err.code).toBe('idempotency_key_reused');
@@ -261,7 +261,7 @@ describe('getOrder', () => {
             items: [
               {
                 id: 'item_1',
-                product_id: 76828,
+                product_id: '76828',
                 name: 'Pase Booyah',
                 type: 'gift',
                 status: 'completed',
