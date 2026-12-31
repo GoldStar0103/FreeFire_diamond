@@ -209,7 +209,7 @@ export async function payWithItemStripeCard(
 
   // Reuse a still-genuinely-untouched pending order for this exact sku instead
   // of inserting a second one — see `findResumableItemOrder`'s own doc comment.
-  const resumable = await findResumableItemOrder(db, { playerId: targetUid, sku, quantity });
+  const resumable = await findResumableItemOrder(db, { playerId: targetUid, canonicalKey: sku, quantity });
 
   let order: { id: string; orderNumber: string; priceMxnCents: number; itemName: string };
   if (resumable) {
@@ -221,7 +221,7 @@ export async function payWithItemStripeCard(
     const created = await createItemOrder(
       { store: new DrizzleItemOrderingStore(db), arsRate, usdRate },
       {
-        sku,
+        canonicalKey: sku,
         quantity,
         region: confirmed.region,
         targetUid,
@@ -368,7 +368,7 @@ export async function payWithItemMercadoPagoCardCheckoutPro(
   if (!confirmed.ok) return { error: confirmed.message };
 
   const db = getDb();
-  const resumable = await findResumableItemOrder(db, { playerId: targetUid, sku, quantity });
+  const resumable = await findResumableItemOrder(db, { playerId: targetUid, canonicalKey: sku, quantity });
 
   let order: { id: string; orderNumber: string; priceMxnCents: number; itemName: string };
   if (resumable) {
@@ -380,7 +380,7 @@ export async function payWithItemMercadoPagoCardCheckoutPro(
     const created = await createItemOrder(
       { store: new DrizzleItemOrderingStore(db), arsRate, usdRate },
       {
-        sku,
+        canonicalKey: sku,
         quantity,
         region: confirmed.region,
         targetUid,
@@ -499,7 +499,7 @@ export async function payWithItemMercadoPagoCard(
   if (!confirmed.ok) return { error: confirmed.message };
 
   const db = getDb();
-  const resumable = await findResumableItemOrder(db, { playerId: targetUid, sku, quantity });
+  const resumable = await findResumableItemOrder(db, { playerId: targetUid, canonicalKey: sku, quantity });
 
   let order: { id: string; orderNumber: string; priceMxnCents: number; itemName: string };
   if (resumable) {
@@ -511,7 +511,7 @@ export async function payWithItemMercadoPagoCard(
     const created = await createItemOrder(
       { store: new DrizzleItemOrderingStore(db), arsRate, usdRate },
       {
-        sku,
+        canonicalKey: sku,
         quantity,
         region: confirmed.region,
         targetUid,
@@ -631,7 +631,7 @@ export async function payWithItemMercadoPagoSpei(
   if (!confirmed.ok) return { error: confirmed.message };
 
   const db = getDb();
-  const resumable = await findResumableItemOrder(db, { playerId: targetUid, sku, quantity });
+  const resumable = await findResumableItemOrder(db, { playerId: targetUid, canonicalKey: sku, quantity });
 
   let order: { id: string; orderNumber: string; priceMxnCents: number; itemName: string };
   if (resumable) {
@@ -643,7 +643,7 @@ export async function payWithItemMercadoPagoSpei(
     const created = await createItemOrder(
       { store: new DrizzleItemOrderingStore(db), arsRate, usdRate },
       {
-        sku,
+        canonicalKey: sku,
         quantity,
         region: confirmed.region,
         targetUid,

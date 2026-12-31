@@ -44,7 +44,7 @@ export default async function ComprarArticuloPage({
     <main className="page narrow">
       <SiteHeader />
       <CheckoutArticulo
-        sku={item.sku}
+        sku={item.canonicalKey}
         displayName={item.displayName}
         kind={item.kind}
         vendor={item.vendor}

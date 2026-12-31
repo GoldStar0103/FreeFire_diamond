@@ -15,11 +15,12 @@
  * about `order_type` just to show a name.
  */
 
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { ItemForOrder, ItemOrderingStore, NewItemOrder } from '@levelup/engine';
 import { defaultOrderNumber, paymentTtlMsFor } from '@levelup/engine';
+import { CANONICAL_ITEMS } from '../canonical-items.js';
 import type { Database } from '../index.js';
-import { itemCatalog, itemOrderDetails, itemStock, notifications, orders, payments } from '../schema.js';
+import { catalogItems, itemCatalog, itemOrderDetails, itemStock, notifications, orders, payments } from '../schema.js';
 
 const UNIQUE_VIOLATION = '23505';
 
@@ -29,25 +30,29 @@ const isUniqueViolation = (err: unknown): boolean =>
 export class DrizzleItemOrderingStore implements ItemOrderingStore {
   constructor(private readonly db: Database) {}
 
-  async findItemForOrder(sku: string): Promise<ItemForOrder | null> {
+  async findItemForOrder(canonicalKey: string): Promise<ItemForOrder | null> {
     const [row] = await this.db
       .select({
         id: itemCatalog.id,
         sku: itemCatalog.sku,
         vendor: itemCatalog.vendor,
-        displayName: itemCatalog.displayName,
+        displayName: catalogItems.displayName,
         kind: itemCatalog.kind,
         vendorCostAmount: itemCatalog.vendorCostAmount,
         vendorCostCurrency: itemCatalog.vendorCostCurrency,
-        priceMxnCents: itemCatalog.priceMxnCents,
+        priceMxnCents: catalogItems.priceMxnCents,
         maxQuantity: itemCatalog.maxQuantity,
         minQuantity: itemCatalog.minQuantity,
-        active: itemCatalog.active,
+        active: catalogItems.active,
         vendorAvailable: itemCatalog.vendorAvailable,
         regionRequired: itemCatalog.regionRequired,
       })
-      .from(itemCatalog)
-      .where(eq(itemCatalog.sku, sku))
+      .from(catalogItems)
+      .innerJoin(
+        itemCatalog,
+        and(eq(itemCatalog.catalogItemId, catalogItems.id), eq(itemCatalog.vendor, catalogItems.activeVendor)),
+      )
+      .where(eq(catalogItems.canonicalKey, canonicalKey))
       .limit(1);
 
     if (!row) return null;
@@ -158,7 +163,7 @@ export class DrizzleItemOrderingStore implements ItemOrderingStore {
 /**
  * The item-order equivalent of `storefront-queries.ts`'s `findResumableOrder`
  * — same reasoning, same exclusions (only a genuinely untouched `'pending'`
- * payment counts), keyed by `(playerId, sku)` instead of `(playerId, comboKey)`
+ * payment counts), keyed by `(playerId, canonicalKey)` instead of `(playerId, comboKey)`
  * since an item order has no combo key. Also requires an exact `quantity`
  * match, which a combo order never needs (a combo's price is fixed; an item
  * order's isn't) — confirmed missing in production 2026-11-27: a customer
@@ -192,8 +197,14 @@ export interface ResumableItemOrder {
 
 export async function findResumableItemOrder(
   db: Database,
-  input: { playerId: string; sku: string; quantity: number },
+  input: { playerId: string; canonicalKey: string; quantity: number },
 ): Promise<ResumableItemOrder | null> {
+  // The order's frozen `item_sku` is whichever vendor was active when it was placed —
+  // match either, so a resume still finds the order even if the active vendor since changed.
+  const mapping = CANONICAL_ITEMS.find((m) => m.canonicalKey === input.canonicalKey);
+  const candidateSkus = mapping ? [mapping.rocketpassSku, mapping.sixoffSku] : [];
+  if (candidateSkus.length === 0) return null;
+
   const [row] = await db
     .select({
       id: orders.id,
@@ -209,7 +220,7 @@ export async function findResumableItemOrder(
       and(
         eq(orders.playerId, input.playerId.trim()),
         eq(orders.orderType, 'item'),
-        eq(itemOrderDetails.itemSku, input.sku),
+        inArray(itemOrderDetails.itemSku, candidateSkus),
         eq(itemOrderDetails.quantity, input.quantity),
         eq(orders.status, 'pending_payment'),
       ),

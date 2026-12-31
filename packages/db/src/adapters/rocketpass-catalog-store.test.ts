@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { eq, sql as raw } from 'drizzle-orm';
 import { createDb, type Database } from '../index.js';
-import { itemCatalog, itemStock } from '../schema.js';
+import { catalogItems, itemCatalog, itemStock } from '../schema.js';
 import { DrizzleRocketPassCatalogStore } from './rocketpass-catalog-store.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -51,13 +51,22 @@ afterAll(async () => {
 
 beforeEach(async () => {
   if (!PG_AVAILABLE) return;
-  await db.execute(raw`TRUNCATE item_catalog, item_stock RESTART IDENTITY CASCADE`);
+  await db.execute(raw`TRUNCATE catalog_items, item_catalog, item_stock RESTART IDENTITY CASCADE`);
 });
 
 const store = () => new DrizzleRocketPassCatalogStore(db);
 
+async function canonicalFor(sku: string) {
+  const [row] = await db
+    .select({ canonicalKey: catalogItems.canonicalKey, displayName: catalogItems.displayName, active: catalogItems.active })
+    .from(itemCatalog)
+    .innerJoin(catalogItems, eq(catalogItems.id, itemCatalog.catalogItemId))
+    .where(eq(itemCatalog.sku, sku));
+  return row;
+}
+
 describe.skipIf(!PG_AVAILABLE)('upsertCatalog', () => {
-  it('creates a new SKU with stock rows per region', async () => {
+  it('creates a new SKU with stock rows per region, resolving its canonical item', async () => {
     const syncedAt = new Date('2026-09-23T14:00:00Z');
     await store().upsertCatalog(
       [
@@ -78,16 +87,17 @@ describe.skipIf(!PG_AVAILABLE)('upsertCatalog', () => {
     expect(row).toMatchObject({
       sku: 'crate',
       vendor: 'rocketpass',
-      displayName: 'Universal Evo Token Crate',
       vendorItemName: 'Universal Evo Token Crate',
       kind: 'gift',
       vendorCostAmount: '400.0000',
       vendorCostCurrency: 'ARS',
       maxQuantity: 500,
-      active: true,
       vendorAvailable: true,
       regionRequired: true,
     });
+
+    const canonical = await canonicalFor('crate');
+    expect(canonical).toMatchObject({ canonicalKey: 'evo_crate', displayName: 'Caja de Fragmentos Universales', active: true });
 
     const stock = await db.select().from(itemStock).where(eq(itemStock.itemCatalogId, row!.id));
     expect(stock.map((s) => [s.region, s.quantity]).sort()).toEqual([
@@ -117,7 +127,7 @@ describe.skipIf(!PG_AVAILABLE)('upsertCatalog', () => {
     expect(await db.select().from(itemStock)).toHaveLength(0);
   });
 
-  it('updates price/availability/stock on a re-sync, but never touches an edited display name', async () => {
+  it('updates price/availability/stock on a re-sync, but never touches an edited canonical display name', async () => {
     await store().upsertCatalog(
       [
         {
@@ -134,7 +144,7 @@ describe.skipIf(!PG_AVAILABLE)('upsertCatalog', () => {
     );
 
     // Jose renames it for the storefront — a sync must never overwrite this.
-    await db.update(itemCatalog).set({ displayName: 'Evo Crate' }).where(eq(itemCatalog.sku, 'crate'));
+    await db.update(catalogItems).set({ displayName: 'Evo Crate' }).where(eq(catalogItems.canonicalKey, 'evo_crate'));
 
     await store().upsertCatalog(
       [
@@ -152,13 +162,15 @@ describe.skipIf(!PG_AVAILABLE)('upsertCatalog', () => {
     );
 
     const [row] = await db.select().from(itemCatalog).where(eq(itemCatalog.sku, 'crate'));
-    expect(row).toMatchObject({ displayName: 'Evo Crate', vendorCostAmount: '450.0000', vendorAvailable: false });
+    expect(row).toMatchObject({ vendorCostAmount: '450.0000', vendorAvailable: false });
+    const canonical = await canonicalFor('crate');
+    expect(canonical?.displayName).toBe('Evo Crate');
 
     const [stockRow] = await db.select().from(itemStock).where(eq(itemStock.itemCatalogId, row!.id));
     expect(stockRow?.quantity).toBe(0);
   });
 
-  it('leaves the admin-set `active` switch alone on every sync', async () => {
+  it('leaves the admin-set `active` switch on the canonical item alone on every sync', async () => {
     await store().upsertCatalog(
       [
         {
@@ -173,7 +185,7 @@ describe.skipIf(!PG_AVAILABLE)('upsertCatalog', () => {
       ],
       new Date(),
     );
-    await db.update(itemCatalog).set({ active: false }).where(eq(itemCatalog.sku, 'crate'));
+    await db.update(catalogItems).set({ active: false }).where(eq(catalogItems.canonicalKey, 'evo_crate'));
 
     await store().upsertCatalog(
       [
@@ -190,7 +202,7 @@ describe.skipIf(!PG_AVAILABLE)('upsertCatalog', () => {
       new Date(),
     );
 
-    const [row] = await db.select().from(itemCatalog).where(eq(itemCatalog.sku, 'crate'));
-    expect(row?.active).toBe(false);
+    const canonical = await canonicalFor('crate');
+    expect(canonical?.active).toBe(false);
   });
 });

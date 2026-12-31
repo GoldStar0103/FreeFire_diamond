@@ -5,14 +5,23 @@
  * The item equivalent of `ordering.ts`'s `createOrder`. Three things are
  * frozen at creation and never re-read afterwards, same discipline as a
  * combo order: the item's name, its unit sale price in MXN cents (the
- * admin-typed `item_catalog.price_mxn_cents`, same manual-price model as
+ * admin-typed `catalog_items.price_mxn_cents`, same manual-price model as
  * `combos.priceMxnCents` — no markup formula anymore, see `item-catalog-
- * queries.ts`'s doc comment), and its unit cost in MXN cents (the vendor's
- * own charge, converted at the current rate for whichever currency that
- * vendor bills in) — `item_order_details.unit_cost_cents_snapshot` is what
- * `findUnprocessedOrders` later subtracts from the sale price to compute
- * Level Pass LP/Golden Tickets for this order, exactly like a diamond
- * order's profit.
+ * queries.ts`'s doc comment), and its unit cost in MXN cents (the *active
+ * vendor's* own charge, converted at the current rate for whichever currency
+ * that vendor bills in) — `item_order_details.unit_cost_cents_snapshot` is
+ * what `findUnprocessedOrders` later subtracts from the sale price to
+ * compute Level Pass LP/Golden Tickets for this order, exactly like a
+ * diamond order's profit.
+ *
+ * Callers pass a `canonicalKey` (`catalog_items.canonical_key`, e.g.
+ * `pase_booyah`), not a vendor sku — since 2026-12-31, SixoFF is a backup
+ * fulfillment source for the same 6 products RocketPass already sells, not a
+ * second catalog (see the "SixoFF as RocketPass backup" plan). The store
+ * resolves that to whichever vendor is `catalog_items.active_vendor` today;
+ * `ItemForOrder.sku`/`.vendor` are that vendor's own, frozen into
+ * `item_order_details` so fulfillment always calls the right vendor's API
+ * regardless of which vendor is active by the time the order is processed.
  *
  * `arsRate`/`usdRate` are passed in rather than read from settings here, so
  * this stays a pure function over its inputs like `createOrder` — the caller
@@ -74,7 +83,8 @@ export function resolveVendorRate(
 }
 
 export interface CreateItemOrderInput {
-  sku: string;
+  /** The storefront's own item identifier (`catalog_items.canonical_key`) — vendor-neutral, see `item-catalog-queries.ts`. */
+  canonicalKey: string;
   quantity: number;
   /** Required for `kind === 'gift'`; ignored for `kind === 'membership'`. */
   region?: string | null;
@@ -135,7 +145,8 @@ export type CreateItemOrderResult =
   | { ok: false; failure: CreateItemOrderFailure };
 
 export interface ItemOrderingStore {
-  findItemForOrder(sku: string): Promise<ItemForOrder | null>;
+  /** Resolves the canonical item's current active-vendor fulfillment source — `ItemForOrder.sku`/`.vendor` are that source's, not the canonical key. */
+  findItemForOrder(canonicalKey: string): Promise<ItemForOrder | null>;
   persist(order: NewItemOrder): Promise<{ id: string; orderNumber: string }>;
 }
 
@@ -163,9 +174,9 @@ export async function createItemOrder(
     });
   }
 
-  const item = await deps.store.findItemForOrder(input.sku);
+  const item = await deps.store.findItemForOrder(input.canonicalKey);
   if (!item) {
-    return fail({ code: 'ITEM_NOT_FOUND', message: `No item with sku "${input.sku}".` });
+    return fail({ code: 'ITEM_NOT_FOUND', message: `No item "${input.canonicalKey}".` });
   }
 
   // Same split as `createOrder`'s combo-active check: an admin fixing/placing

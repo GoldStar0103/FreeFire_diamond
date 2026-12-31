@@ -10,7 +10,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { eq, sql as raw } from 'drizzle-orm';
 import type { NewItemOrder } from '@levelup/engine';
 import { createDb, type Database } from '../index.js';
-import { itemCatalog, itemOrderDetails, itemStock, orders, payments } from '../schema.js';
+import { catalogItems, itemCatalog, itemOrderDetails, itemStock, orders, payments } from '../schema.js';
 import { DrizzleItemOrderingStore, findResumableItemOrder } from './item-ordering-store.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -52,18 +52,28 @@ afterAll(async () => {
 
 beforeEach(async () => {
   if (!PG_AVAILABLE) return;
-  await db.execute(raw`TRUNCATE orders, item_catalog, item_stock RESTART IDENTITY CASCADE`);
+  await db.execute(raw`TRUNCATE orders, catalog_items, item_catalog, item_stock RESTART IDENTITY CASCADE`);
 });
 
 const store = () => new DrizzleItemOrderingStore(db);
 
 async function seedCrate() {
-  const [row] = await db
+  const [canonical] = await db
+    .insert(catalogItems)
+    .values({
+      canonicalKey: 'evo_crate',
+      displayName: 'Evo Crate',
+      kind: 'gift',
+      priceMxnCents: 2100,
+      activeVendor: 'rocketpass',
+    })
+    .returning();
+  const [source] = await db
     .insert(itemCatalog)
     .values({
       sku: 'crate',
       vendor: 'rocketpass',
-      displayName: 'Evo Crate',
+      catalogItemId: canonical!.id,
       vendorItemName: 'Universal Evo Token Crate',
       kind: 'gift',
       vendorCostAmount: '1000.00',
@@ -72,8 +82,8 @@ async function seedCrate() {
       regionRequired: true,
     })
     .returning();
-  await db.insert(itemStock).values({ itemCatalogId: row!.id, region: 'US', quantity: 5 });
-  return row!;
+  await db.insert(itemStock).values({ itemCatalogId: source!.id, region: 'US', quantity: 5 });
+  return { canonical: canonical!, source: source! };
 }
 
 const newOrder = (overrides: Partial<NewItemOrder> = {}): NewItemOrder => ({
@@ -101,11 +111,11 @@ const newOrder = (overrides: Partial<NewItemOrder> = {}): NewItemOrder => ({
 describe.skipIf(!PG_AVAILABLE)('DrizzleItemOrderingStore.findItemForOrder', () => {
   it('returns the item with stock grouped by region', async () => {
     await seedCrate();
-    const item = await store().findItemForOrder('crate');
-    expect(item).toMatchObject({ sku: 'crate', vendorCostAmount: 1000, stockByRegion: { US: 5 } });
+    const item = await store().findItemForOrder('evo_crate');
+    expect(item).toMatchObject({ sku: 'crate', vendor: 'rocketpass', vendorCostAmount: 1000, stockByRegion: { US: 5 } });
   });
 
-  it('returns null for an unknown sku', async () => {
+  it('returns null for an unknown canonical key', async () => {
     expect(await store().findItemForOrder('nope')).toBeNull();
   });
 });
@@ -144,41 +154,53 @@ describe.skipIf(!PG_AVAILABLE)('DrizzleItemOrderingStore.persist', () => {
 });
 
 describe.skipIf(!PG_AVAILABLE)('findResumableItemOrder', () => {
-  it('finds a still-pending order for the same player, sku, and quantity', async () => {
+  it('finds a still-pending order for the same player, canonical item, and quantity', async () => {
+    await seedCrate();
     const { orderNumber } = await store().persist(newOrder());
-    const resumable = await findResumableItemOrder(db, { playerId: '123456789', sku: 'crate', quantity: 2 });
+    const resumable = await findResumableItemOrder(db, { playerId: '123456789', canonicalKey: 'evo_crate', quantity: 2 });
     expect(resumable?.orderNumber).toBe(orderNumber);
   });
 
   it('ignores an order under review', async () => {
+    await seedCrate();
     const { id } = await store().persist(newOrder());
     await db.update(payments).set({ status: 'under_review' }).where(eq(payments.orderId, id));
-    expect(await findResumableItemOrder(db, { playerId: '123456789', sku: 'crate', quantity: 2 })).toBeNull();
+    expect(
+      await findResumableItemOrder(db, { playerId: '123456789', canonicalKey: 'evo_crate', quantity: 2 }),
+    ).toBeNull();
   });
 
-  it('never matches a different sku', async () => {
+  it('never matches a different canonical item', async () => {
+    await seedCrate();
     await store().persist(newOrder());
-    expect(await findResumableItemOrder(db, { playerId: '123456789', sku: 'token', quantity: 2 })).toBeNull();
+    expect(
+      await findResumableItemOrder(db, { playerId: '123456789', canonicalKey: 'evo_token', quantity: 2 }),
+    ).toBeNull();
   });
 
   it('never matches a different quantity — a changed quantity must charge the new amount, not the old one', async () => {
+    await seedCrate();
     await store().persist(newOrder());
-    expect(await findResumableItemOrder(db, { playerId: '123456789', sku: 'crate', quantity: 10 })).toBeNull();
+    expect(
+      await findResumableItemOrder(db, { playerId: '123456789', canonicalKey: 'evo_crate', quantity: 10 }),
+    ).toBeNull();
   });
 
   it('surfaces the attached gatewayChargeId so a caller can re-check a still-live SPEI reference', async () => {
+    await seedCrate();
     const { id } = await store().persist(newOrder());
     await db
       .update(payments)
       .set({ gateway: 'mercadopago_embedded', gatewayChargeId: 'mp-order-123' })
       .where(eq(payments.orderId, id));
-    const resumable = await findResumableItemOrder(db, { playerId: '123456789', sku: 'crate', quantity: 2 });
+    const resumable = await findResumableItemOrder(db, { playerId: '123456789', canonicalKey: 'evo_crate', quantity: 2 });
     expect(resumable?.gatewayChargeId).toBe('mp-order-123');
   });
 
   it('surfaces a still-valid clabe/reference so a caller never has to re-ask the gateway', async () => {
     // See `storefront-queries.test.ts`'s mirrored case for the real incident
     // (`LU-261221-ZG1H`, 2026-12-22) this exists to stop.
+    await seedCrate();
     const { id } = await store().persist(newOrder());
     await db
       .update(payments)
@@ -190,7 +212,7 @@ describe.skipIf(!PG_AVAILABLE)('findResumableItemOrder', () => {
         reference: '000jckyu8w',
       })
       .where(eq(payments.orderId, id));
-    const resumable = await findResumableItemOrder(db, { playerId: '123456789', sku: 'crate', quantity: 2 });
+    const resumable = await findResumableItemOrder(db, { playerId: '123456789', canonicalKey: 'evo_crate', quantity: 2 });
     expect(resumable).toMatchObject({ clabe: '722969906118194004', reference: '000jckyu8w' });
   });
 });

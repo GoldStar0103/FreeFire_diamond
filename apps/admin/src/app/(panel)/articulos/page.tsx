@@ -3,7 +3,7 @@ import { resolveVendorRate } from '@levelup/engine';
 import { getDb } from '../../../lib/db';
 import { requireSession } from '../../../lib/session';
 import { mxn } from '../../../lib/format';
-import { renameItem, setItemMinQuantity, setItemPrice, toggleItemActive } from './actions';
+import { renameItem, setActiveVendor, setItemMinQuantity, setItemPrice, toggleItemActive } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,10 +35,12 @@ export default async function ArticulosAdminPage({
     <>
       <h1 style={{ marginBottom: 0 }}>Artículos (RocketPass + SixoFF)</h1>
       <p className="subtitle">
-        El catálogo se sincroniza solo desde cada proveedor. El costo se calcula solo (precio del
-        proveedor en su moneda × tipo de cambio de <a href="/ajustes">Ajustes</a> — ahora mismo{' '}
-        {arsRate} MXN por ARS, {usdRate} MXN por USD) — tú escribes el precio al cliente de cada
-        artículo, igual que en Combos.
+        6 productos reales — SixoFF es un respaldo de envío para los mismos artículos, no un
+        segundo catálogo. El catálogo se sincroniza solo desde cada proveedor; el costo se calcula
+        solo (precio del proveedor en su moneda × tipo de cambio de <a href="/ajustes">Ajustes</a>{' '}
+        — ahora mismo {arsRate} MXN por ARS, {usdRate} MXN por USD). Tú escribes el precio al
+        cliente de cada artículo (uno solo, sin importar qué proveedor lo envíe) y eliges cuál
+        proveedor está activo para cada uno.
       </p>
 
       {motivo === 'min_excede_max' && (
@@ -62,58 +64,52 @@ export default async function ArticulosAdminPage({
           <thead>
             <tr>
               <th>Nombre en la tienda</th>
-              <th>Proveedor</th>
-              <th>SKU / nombre del proveedor</th>
               <th>Tipo</th>
-              <th className="num">Costo</th>
               <th className="num">Precio al cliente</th>
-              <th className="num">Ganancia</th>
-              <th className="num">Compra mínima</th>
-              <th className="num">Compra máxima</th>
-              <th>Stock</th>
-              <th>Disponible en el proveedor</th>
               <th>Estado</th>
               <th />
+              <th>Proveedores sincronizados</th>
             </tr>
           </thead>
           <tbody>
             {items.map((item) => {
-              const vendorRate = resolveVendorRate(item.vendorCostCurrency as 'ARS' | 'USD', { arsRate, usdRate });
-              const costMxnCents = Math.round(item.vendorCostAmount * vendorRate * 100);
-              const marginMxnCents = item.priceMxnCents == null ? null : item.priceMxnCents - costMxnCents;
+              const activeSource = item.sources.find((s) => s.vendor === item.activeVendor) ?? null;
+              const costMxnCents = activeSource
+                ? Math.round(
+                    activeSource.vendorCostAmount *
+                      resolveVendorRate(activeSource.vendorCostCurrency as 'ARS' | 'USD', { arsRate, usdRate }) *
+                      100,
+                  )
+                : null;
+              const marginMxnCents =
+                item.priceMxnCents == null || costMxnCents == null ? null : item.priceMxnCents - costMxnCents;
               const marginPct =
                 marginMxnCents != null && item.priceMxnCents ? (marginMxnCents / item.priceMxnCents) * 100 : null;
+
               return (
-                <tr key={item.sku}>
+                <tr key={item.canonicalKey}>
                   <td>
                     <form action={renameItem} className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                      <input type="hidden" name="sku" value={item.sku} />
-                      <input name="displayName" defaultValue={item.displayName} className="mono" style={{ maxWidth: 180 }} />
+                      <input type="hidden" name="canonicalKey" value={item.canonicalKey} />
+                      <input
+                        name="displayName"
+                        defaultValue={item.displayName}
+                        className="mono"
+                        style={{ maxWidth: 180 }}
+                      />
                       <button className="btn sm" type="submit">
                         Guardar
                       </button>
                     </form>
                   </td>
-                  <td>
-                    <span className="badge muted">{VENDOR_LABEL[item.vendor]}</span>
-                  </td>
-                  <td style={{ color: 'var(--muted)' }}>
-                    {item.sku}
-                    <br />
-                    <small>{item.vendorItemName}</small>
-                  </td>
                   <td>{KIND_LABEL[item.kind]}</td>
-                  <td className="num" style={{ color: 'var(--muted)' }}>
-                    {mxn(costMxnCents)}
-                    <br />
-                    <small>
-                      ${item.vendorCostAmount.toFixed(item.vendorCostCurrency === 'USD' ? 4 : 2)}{' '}
-                      {item.vendorCostCurrency}
-                    </small>
-                  </td>
                   <td className="num">
-                    <form action={setItemPrice} className="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
-                      <input type="hidden" name="sku" value={item.sku} />
+                    <form
+                      action={setItemPrice}
+                      className="row"
+                      style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}
+                    >
+                      <input type="hidden" name="canonicalKey" value={item.canonicalKey} />
                       <input
                         name="priceMxn"
                         type="number"
@@ -128,42 +124,12 @@ export default async function ArticulosAdminPage({
                         Guardar
                       </button>
                     </form>
-                  </td>
-                  <td className="num">
-                    {marginMxnCents == null ? (
-                      '—'
-                    ) : (
-                      <span className={marginMxnCents < 0 ? 'bad' : 'ok'}>
-                        {mxn(marginMxnCents)} ({marginPct!.toFixed(1)}%)
-                      </span>
-                    )}
-                  </td>
-                  <td className="num">
-                    <form action={setItemMinQuantity} className="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
-                      <input type="hidden" name="sku" value={item.sku} />
-                      <input
-                        name="minQuantity"
-                        type="number"
-                        step="1"
-                        min="1"
-                        defaultValue={item.minQuantity}
-                        className="mono"
-                        style={{ maxWidth: 70 }}
-                      />
-                      <button className="btn sm" type="submit">
-                        Guardar
-                      </button>
-                    </form>
-                  </td>
-                  <td className="num" style={{ color: 'var(--muted)' }}>
-                    {item.maxQuantity}
-                  </td>
-                  <td>{stockLabel(item.stockByRegion)}</td>
-                  <td>
-                    {item.vendorAvailable ? (
-                      <span className="badge ok">Sí</span>
-                    ) : (
-                      <span className="badge bad">No</span>
+                    {marginMxnCents != null && (
+                      <div style={{ marginTop: 4 }}>
+                        <small className={marginMxnCents < 0 ? 'bad' : 'ok'}>
+                          Ganancia: {mxn(marginMxnCents)} ({marginPct!.toFixed(1)}%)
+                        </small>
+                      </div>
                     )}
                   </td>
                   <td>
@@ -177,12 +143,84 @@ export default async function ArticulosAdminPage({
                   </td>
                   <td>
                     <form action={toggleItemActive}>
-                      <input type="hidden" name="sku" value={item.sku} />
+                      <input type="hidden" name="canonicalKey" value={item.canonicalKey} />
                       <input type="hidden" name="active" value={String(!item.active)} />
                       <button className="btn sm" type="submit">
                         {item.active ? 'Apagar' : 'Activar'}
                       </button>
                     </form>
+                  </td>
+                  <td>
+                    <table className="table-nested">
+                      <tbody>
+                        {item.sources.map((source) => {
+                          const isActive = source.vendor === item.activeVendor;
+                          return (
+                            <tr key={source.sku}>
+                              <td>
+                                <span className={`badge ${isActive ? 'ok' : 'muted'}`}>
+                                  {VENDOR_LABEL[source.vendor]}
+                                  {isActive ? ' (activo)' : ''}
+                                </span>
+                              </td>
+                              <td style={{ color: 'var(--muted)' }}>
+                                {source.sku}
+                                <br />
+                                <small>{source.vendorItemName}</small>
+                              </td>
+                              <td className="num" style={{ color: 'var(--muted)' }}>
+                                ${source.vendorCostAmount.toFixed(source.vendorCostCurrency === 'USD' ? 4 : 2)}{' '}
+                                {source.vendorCostCurrency}
+                              </td>
+                              <td className="num">
+                                <form
+                                  action={setItemMinQuantity}
+                                  className="row"
+                                  style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}
+                                >
+                                  <input type="hidden" name="sku" value={source.sku} />
+                                  <input
+                                    name="minQuantity"
+                                    type="number"
+                                    step="1"
+                                    min="1"
+                                    defaultValue={source.minQuantity}
+                                    className="mono"
+                                    style={{ maxWidth: 60 }}
+                                    title="Compra mínima"
+                                  />
+                                  <button className="btn sm" type="submit">
+                                    Guardar
+                                  </button>
+                                </form>
+                              </td>
+                              <td className="num" style={{ color: 'var(--muted)' }}>
+                                máx. {source.maxQuantity}
+                              </td>
+                              <td>{stockLabel(source.stockByRegion)}</td>
+                              <td>
+                                {source.vendorAvailable ? (
+                                  <span className="badge ok">Disponible</span>
+                                ) : (
+                                  <span className="badge bad">No disponible</span>
+                                )}
+                              </td>
+                              <td>
+                                {!isActive && (
+                                  <form action={setActiveVendor}>
+                                    <input type="hidden" name="canonicalKey" value={item.canonicalKey} />
+                                    <input type="hidden" name="vendor" value={source.vendor} />
+                                    <button className="btn sm" type="submit">
+                                      Usar {VENDOR_LABEL[source.vendor]}
+                                    </button>
+                                  </form>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </td>
                 </tr>
               );

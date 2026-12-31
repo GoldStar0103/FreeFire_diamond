@@ -1,9 +1,10 @@
 /**
  * Drizzle implementation of the engine's `SixoffCatalogStore` port.
  *
- * `displayName` is never written here on an update — same rule
- * `rocketpass-catalog-store.ts` follows: it's Jose's own marketing name,
- * only ever set once, from `vendorItemName`, the first time a SKU is seen.
+ * `item_catalog.display_name` doesn't exist anymore (moved to
+ * `catalog_items.display_name` 2026-12-31) — this resolves/creates the
+ * canonical item via `resolveCatalogItemId` instead, same as
+ * `rocketpass-catalog-store.ts`.
  *
  * `regionRequired` is always `false` — SixoFF auto-resolves the player's
  * region server-side, confirmed live 2026-12-30 (see the "SixoFF — second
@@ -13,6 +14,7 @@
 
 import type { SixoffCatalogStore, SyncedSixoffItem } from '@levelup/engine';
 import type { Database } from '../index.js';
+import { resolveCatalogItemId } from '../resolve-catalog-item.js';
 import { itemCatalog } from '../schema.js';
 
 export class DrizzleSixoffCatalogStore implements SixoffCatalogStore {
@@ -21,12 +23,13 @@ export class DrizzleSixoffCatalogStore implements SixoffCatalogStore {
   async upsertCatalog(items: SyncedSixoffItem[], syncedAt: Date): Promise<void> {
     await this.db.transaction(async (tx) => {
       for (const item of items) {
+        const catalogItemId = await resolveCatalogItemId(tx, 'sixoff', item.sku);
         await tx
           .insert(itemCatalog)
           .values({
             sku: item.sku,
             vendor: 'sixoff',
-            displayName: item.name,
+            catalogItemId,
             vendorItemName: item.name,
             kind: item.kind,
             vendorCostAmount: item.priceUsd.toFixed(4),

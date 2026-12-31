@@ -14,6 +14,7 @@
         "studio": "drizzle-kit studio",
         "seed": "tsx src/seed.ts",
         "backfill:permanent-vault": "tsx src/backfill-permanent-vault.ts",
+        "backfill:catalog-items": "tsx src/backfill-catalog-items.ts",
         "add-vault-checkpoint": "tsx src/add-vault-checkpoint.ts",
         "export-season-top10": "tsx src/export-season-top10.ts",
         "debug-campaign-flyers": "tsx src/debug-campaign-flyers.ts",

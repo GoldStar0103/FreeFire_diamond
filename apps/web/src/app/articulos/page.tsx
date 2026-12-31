@@ -173,13 +173,13 @@ export default async function ArticulosPage() {
         ) : (
           <ArticulosFilters total={items.length} memberships={memberships} articulos={articulos}>
             {items.map((item) => {
-              const visual = articuloVisual(item.sku, item.displayName, item.kind);
+              const visual = articuloVisual(item.canonicalKey, item.displayName, item.kind);
               const soldOut = isSoldOut(item.stockByRegion, item.kind);
               const regions = regionChips(item.stockByRegion);
               const className = `lvl-p ${visual.theme}${soldOut ? ' is-out' : ''}`;
 
               return (
-                <article key={item.sku} className={className} data-cat={visual.cat}>
+                <article key={item.canonicalKey} className={className} data-cat={visual.cat}>
                   <div className="lvl-p__in">
                     <div className="lvl-p__media">
                       <svg className="lvl-p__hex" aria-hidden="true">
@@ -245,7 +245,7 @@ export default async function ArticulosPage() {
                           Agotado
                         </button>
                       ) : (
-                        <Link className="lvl-p__btn" href={`/comprar-articulo/${item.sku}`}>
+                        <Link className="lvl-p__btn" href={`/comprar-articulo/${item.canonicalKey}`}>
                           Comprar{' '}
                           <svg width="14" height="14" aria-hidden="true">
                             <use href="#lvlArrow" />

@@ -35,6 +35,7 @@ COPY packages/payments/package.json  packages/payments/
 COPY packages/provider/package.json  packages/provider/
 COPY packages/rocketpass/package.json packages/rocketpass/
 COPY packages/shared/package.json    packages/shared/
+COPY packages/sixoff/package.json    packages/sixoff/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile
 

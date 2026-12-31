@@ -1401,78 +1401,101 @@ export const itemOrderDetails = pgTable(
 export const itemCatalogKind = pgEnum('item_catalog_kind', ['gift', 'membership']);
 
 /**
- * A mirror of a vendor's own catalog, kept locally so the storefront never
- * calls the vendor on a page render. `sku` is the vendor's own item
- * identifier (RocketPass's `item` value — `crate`, `token`, `pass`,
- * `weekly_basic`, `weekly`, `monthly` — or SixoFF's numeric product id) — the
- * one field `item_order_details.item_sku` is frozen from at purchase time.
- *
- * `displayName` is Jose's own marketing name ("Evo Crate" for RocketPass's
- * `crate`, "Evo Shard" for `token`, "Booyah Pass" for `pass") — editable
- * independently of whatever the vendor itself calls it, which is kept as
- * `vendorItemName` purely for reference. `active` is this store's own on/off
- * switch, separate from `vendorAvailable` (what the vendor itself currently
- * reports) — the same two-switch shape `base_products.active` already uses
- * for diamonds.
+ * A mirror of one vendor's own catalog entry for one canonical item, kept
+ * locally so the storefront never calls the vendor on a page render. `sku`
+ * is the vendor's own item identifier (RocketPass's `item` value — `crate`,
+ * `token`, `pass`, `weekly_basic`, `weekly`, `monthly` — or SixoFF's numeric
+ * product id) — the one field `item_order_details.item_sku` is frozen from
+ * at purchase time. `vendorItemName` is kept purely for reference — the
+ * customer-facing name lives on `catalog_items.display_name` instead.
+ * `vendorAvailable` is what the vendor itself currently reports; whether
+ * this *specific* source is the one actually used for a purchase is
+ * `catalog_items.active_vendor`, not a per-row switch here.
  *
  * `vendor`/`vendorItemName`/`vendorAvailable`/`vendorCostAmount`/
  * `vendorCostCurrency`/`regionRequired` were added/renamed 2026-12-30 when
- * SixoFF became this shop's second vendor — see the "SixoFF — second vendor
- * for the item shop" plan for why a generic vendor dimension replaced the
- * original RocketPass-only columns (`rocketpass_name`, `price_ars`,
- * `rocketpass_available`) rather than sitting alongside them.
+ * SixoFF became this shop's second vendor. `displayName`/`priceMxnCents`/
+ * `active` moved out to the new `catalog_items` table the next day
+ * (2026-12-31), once it turned out SixoFF was meant as a *backup fulfillment
+ * source* for the same 6 products, not a second set of items to sell —
+ * `minQuantity` stayed here, see its own doc comment for why — see the
+ * "SixoFF as RocketPass backup" plan for the rest.
  */
-export const itemCatalog = pgTable('item_catalog', {
+/**
+ * One row per real-world item the storefront sells (6 today: Pase Booyah,
+ * Evo Crate, Evo Shard, 3 membership cards) — the customer-facing identity
+ * Jose asked for 2026-12-31: "the same six products" with one price each,
+ * regardless of which vendor actually fulfills a given order. `item_catalog`
+ * rows (below) are the vendor-specific fulfillment sources for one of
+ * these; `activeVendor` says which source today's purchases actually use.
+ * Mirrors the diamond side's `base_products`/provider-failover split, but
+ * manually toggled here rather than health-monitored — see the "SixoFF as
+ * RocketPass backup" plan for why automatic failover was deferred.
+ */
+export const catalogItems = pgTable('catalog_items', {
   id: uuid('id').primaryKey().defaultRandom(),
-  sku: text('sku').notNull().unique(),
-  vendor: itemVendor('vendor').notNull().default('rocketpass'),
+  /** Stable, vendor-independent slug (`pase_booyah`, `evo_crate`, …) — the storefront URL/SKU, unlike either vendor's own item id. */
+  canonicalKey: text('canonical_key').notNull().unique(),
   displayName: text('display_name').notNull(),
-  vendorItemName: text('vendor_item_name').notNull(),
   kind: itemCatalogKind('kind').notNull(),
-  /**
-   * Last cost the vendor reported for one unit, vendor-synced, never
-   * hand-edited — ARS for RocketPass, USD for SixoFF (see
-   * `vendorCostCurrency`). Converted to MXN cost at order time in
-   * `item-ordering.ts`, same discipline as `order_items.cost_usd`.
-   */
-  vendorCostAmount: numeric('vendor_cost_amount', { precision: 12, scale: 4 }).notNull(),
-  /** `'ARS'` for RocketPass rows, `'USD'` for SixoFF's — which rate `item-ordering.ts` converts `vendorCostAmount` with. */
-  vendorCostCurrency: text('vendor_cost_currency').notNull().default('ARS'),
-  /**
-   * The customer's sale price, in MXN cents — admin-typed per item, exactly
-   * like `combos.priceMxnCents`. Replaced the old flat global markup-percent
-   * approach (Jose's own reversal, 2026-11-22, of his earlier 2026-11-16
-   * decision) so he can see cost/price/profit per item the same way he
-   * already does for combos. Null until he sets it — an unpriced item is
-   * treated as not-yet-sellable (same as zero stock), never defaulted to a
-   * guessed price.
-   */
+  /** The customer's sale price, in MXN cents — admin-typed, one price regardless of which vendor fulfills it. Null until set, same as before. */
   priceMxnCents: integer('price_mxn_cents'),
-  maxQuantity: integer('max_quantity').notNull(),
-  /**
-   * LevelUp's own minimum order quantity for this item — never written by
-   * the catalog sync (unlike `maxQuantity`, which is the vendor's own
-   * per-item cap). Admin-set, like `priceMxnCents`; defaults to 1 (no
-   * minimum) for every item until Jose sets one. Added 2026-11-27, Jose's
-   * own ask: a $1-$5 item is cheap enough that RocketPass's own per-"cuenta
-   * emisora" gift-sending overhead isn't worth it below a minimum order size.
-   */
-  minQuantity: integer('min_quantity').notNull().default(1),
   active: boolean('active').notNull().default(true),
-  vendorAvailable: boolean('vendor_available').notNull().default(true),
-  /**
-   * Whether a storefront purchase of this item must collect a region.
-   * RocketPass's `gift`-kind items need one; SixoFF's don't (its orders
-   * auto-resolve the player's real region server-side) — confirmed live
-   * 2026-12-30, which is why this is its own per-item flag rather than
-   * derived from `kind`. Always `false` for `kind = 'membership'` regardless
-   * of vendor.
-   */
-  regionRequired: boolean('region_required').notNull().default(true),
-  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+  /** Which vendor's `item_catalog` row actually fulfills a purchase of this item today — admin-toggled, not automatic. */
+  activeVendor: itemVendor('active_vendor').notNull().default('rocketpass'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const itemCatalog = pgTable(
+  'item_catalog',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sku: text('sku').notNull().unique(),
+    vendor: itemVendor('vendor').notNull().default('rocketpass'),
+    /** Which canonical item (above) this is a fulfillment source for — one row per (catalogItem, vendor). */
+    catalogItemId: uuid('catalog_item_id')
+      .notNull()
+      .references(() => catalogItems.id, { onDelete: 'restrict' }),
+    vendorItemName: text('vendor_item_name').notNull(),
+    kind: itemCatalogKind('kind').notNull(),
+    /**
+     * Last cost the vendor reported for one unit, vendor-synced, never
+     * hand-edited — ARS for RocketPass, USD for SixoFF (see
+     * `vendorCostCurrency`). Converted to MXN cost at order time in
+     * `item-ordering.ts`, same discipline as `order_items.cost_usd`.
+     */
+    vendorCostAmount: numeric('vendor_cost_amount', { precision: 12, scale: 4 }).notNull(),
+    /** `'ARS'` for RocketPass rows, `'USD'` for SixoFF's — which rate `item-ordering.ts` converts `vendorCostAmount` with. */
+    vendorCostCurrency: text('vendor_cost_currency').notNull().default('ARS'),
+    maxQuantity: integer('max_quantity').notNull(),
+    /**
+     * LevelUp's own minimum order quantity for this vendor source — never
+     * written by the catalog sync (unlike `maxQuantity`, which is the
+     * vendor's own per-item cap). Admin-set. Deliberately kept per-vendor
+     * rather than moved to `catalog_items` 2026-12-31: the original reason
+     * (RocketPass's own per-"cuenta emisora" gift-sending overhead isn't
+     * worth it below a minimum order size) is a RocketPass-specific
+     * operating cost, not a universal rule — it shouldn't follow the item to
+     * SixoFF if the active vendor is ever switched.
+     */
+    minQuantity: integer('min_quantity').notNull().default(1),
+    vendorAvailable: boolean('vendor_available').notNull().default(true),
+    /**
+     * Whether a storefront purchase of this item must collect a region.
+     * RocketPass's `gift`-kind items need one; SixoFF's don't (its orders
+     * auto-resolve the player's real region server-side) — confirmed live
+     * 2026-12-30, which is why this is its own per-item flag rather than
+     * derived from `kind`. Always `false` for `kind = 'membership'` regardless
+     * of vendor.
+     */
+    regionRequired: boolean('region_required').notNull().default(true),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('item_catalog_catalog_item_vendor_idx').on(t.catalogItemId, t.vendor)],
+);
 
 /**
  * Per-region stock for a catalog item — split out from `item_catalog` since

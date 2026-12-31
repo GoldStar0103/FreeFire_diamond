@@ -75,7 +75,7 @@ function harness(item: ItemForOrder | null, storeOverrides: Partial<ItemOrdering
 }
 
 const baseInput: CreateItemOrderInput = {
-  sku: 'crate',
+  canonicalKey: 'evo_crate',
   quantity: 2,
   region: 'US',
   targetUid: '123456789',
@@ -102,7 +102,7 @@ describe('createItemOrder', () => {
     expect(persisted).toHaveLength(1);
   });
 
-  it('rejects an unknown sku', async () => {
+  it('rejects an unknown canonical key', async () => {
     const { store } = harness(null);
     const result = await createItemOrder({ store, arsRate: 0.015 }, baseInput);
     expect(result.ok).toBe(false);
@@ -176,7 +176,7 @@ describe('createItemOrder', () => {
     const { store } = harness(sixoffFragment());
     const result = await createItemOrder(
       { store, arsRate: 0.015, usdRate: 17 },
-      { ...baseInput, sku: '17729', region: null },
+      { ...baseInput, canonicalKey: 'evo_token', region: null },
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -198,7 +198,7 @@ describe('createItemOrder', () => {
     const { store } = harness(weeklyMembership());
     const result = await createItemOrder(
       { store, arsRate: 0.015 },
-      { ...baseInput, sku: 'weekly', quantity: 1, region: null },
+      { ...baseInput, canonicalKey: 'weekly', quantity: 1, region: null },
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -215,7 +215,7 @@ describe('createItemOrder', () => {
 
   it('throws rather than silently mispricing a USD-denominated item with no usdRate supplied', async () => {
     const { store } = harness(sixoffFragment());
-    await expect(createItemOrder({ store, arsRate: 0.015 }, { ...baseInput, sku: '17729' })).rejects.toThrow(
+    await expect(createItemOrder({ store, arsRate: 0.015 }, { ...baseInput, canonicalKey: 'evo_token' })).rejects.toThrow(
       /usdRate is required/,
     );
   });

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { sql as raw } from 'drizzle-orm';
 import { createDb, type Database } from '../index.js';
-import { itemCatalog, itemStock } from '../schema.js';
+import { catalogItems, itemCatalog, itemStock } from '../schema.js';
 import { getStorefrontItem, listStorefrontItems } from './item-catalog-queries.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -51,34 +51,43 @@ afterAll(async () => {
 
 beforeEach(async () => {
   if (!PG_AVAILABLE) return;
-  await db.execute(raw`TRUNCATE item_catalog, item_stock RESTART IDENTITY CASCADE`);
+  await db.execute(raw`TRUNCATE catalog_items, item_catalog, item_stock RESTART IDENTITY CASCADE`);
 });
 
 async function seedCrate(
   overrides: Partial<{ active: boolean; vendorAvailable: boolean; priceMxnCents: number | null }> = {},
 ) {
-  const [row] = await db
+  const [canonical] = await db
+    .insert(catalogItems)
+    .values({
+      canonicalKey: 'evo_crate',
+      displayName: 'Evo Crate',
+      kind: 'gift',
+      priceMxnCents: overrides.priceMxnCents === undefined ? 2100 : overrides.priceMxnCents,
+      active: overrides.active ?? true,
+      activeVendor: 'rocketpass',
+    })
+    .returning();
+  const [source] = await db
     .insert(itemCatalog)
     .values({
       sku: 'crate',
       vendor: 'rocketpass',
-      displayName: 'Evo Crate',
+      catalogItemId: canonical!.id,
       vendorItemName: 'Universal Evo Token Crate',
       kind: 'gift',
       vendorCostAmount: '1000.00',
       vendorCostCurrency: 'ARS',
-      priceMxnCents: overrides.priceMxnCents === undefined ? 2100 : overrides.priceMxnCents,
       maxQuantity: 10,
-      active: overrides.active ?? true,
       vendorAvailable: overrides.vendorAvailable ?? true,
       regionRequired: true,
     })
     .returning();
   await db.insert(itemStock).values([
-    { itemCatalogId: row!.id, region: 'US', quantity: 5 },
-    { itemCatalogId: row!.id, region: 'SAC', quantity: 0 },
+    { itemCatalogId: source!.id, region: 'US', quantity: 5 },
+    { itemCatalogId: source!.id, region: 'SAC', quantity: 0 },
   ]);
-  return row!;
+  return { canonical: canonical!, source: source! };
 }
 
 describe.skipIf(!PG_AVAILABLE)('listStorefrontItems', () => {
@@ -87,8 +96,9 @@ describe.skipIf(!PG_AVAILABLE)('listStorefrontItems', () => {
     const items = await listStorefrontItems(db);
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
-      sku: 'crate',
+      canonicalKey: 'evo_crate',
       displayName: 'Evo Crate',
+      vendor: 'rocketpass',
       salePriceMxnCents: 2100,
       stockByRegion: { US: 5, SAC: 0 },
     });
@@ -100,7 +110,7 @@ describe.skipIf(!PG_AVAILABLE)('listStorefrontItems', () => {
     expect(await listStorefrontItems(db)).toHaveLength(0);
   });
 
-  it('excludes an item its vendor itself no longer reports available', async () => {
+  it('excludes an item its active vendor source itself no longer reports available', async () => {
     await seedCrate({ vendorAvailable: false });
     expect(await listStorefrontItems(db)).toHaveLength(0);
   });
@@ -114,21 +124,21 @@ describe.skipIf(!PG_AVAILABLE)('listStorefrontItems', () => {
 describe.skipIf(!PG_AVAILABLE)('getStorefrontItem', () => {
   it('returns null for an item that is off', async () => {
     await seedCrate({ active: false });
-    expect(await getStorefrontItem(db, 'crate')).toBeNull();
+    expect(await getStorefrontItem(db, 'evo_crate')).toBeNull();
   });
 
   it('returns the item with per-region stock when sellable', async () => {
     await seedCrate();
-    const item = await getStorefrontItem(db, 'crate');
+    const item = await getStorefrontItem(db, 'evo_crate');
     expect(item?.stockByRegion).toEqual({ US: 5, SAC: 0 });
   });
 
   it('returns null for an item with no price set yet', async () => {
     await seedCrate({ priceMxnCents: null });
-    expect(await getStorefrontItem(db, 'crate')).toBeNull();
+    expect(await getStorefrontItem(db, 'evo_crate')).toBeNull();
   });
 
-  it('returns null for an unknown sku', async () => {
+  it('returns null for an unknown canonical key', async () => {
     expect(await getStorefrontItem(db, 'nope')).toBeNull();
   });
 });
