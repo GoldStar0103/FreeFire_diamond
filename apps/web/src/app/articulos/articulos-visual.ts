@@ -53,7 +53,7 @@ export function articuloVisual(sku: string, displayName: string, kind: 'gift' | 
       art: { type: 'mcard', label: 'SEMANAL', days: '7 DÍAS' },
     };
   }
-  if (/crate|caja|universal/.test(n)) {
+  if (/crate|caja/.test(n)) {
     return {
       theme: 't-blue',
       tag: 'Caja',
